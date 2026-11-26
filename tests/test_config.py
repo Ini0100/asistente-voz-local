@@ -5,7 +5,23 @@ pytest busca automáticamente archivos test_*.py y funciones test_*.
 
 from pathlib import Path
 
-from asistente.config import Config, cargar_config
+from asistente.config import Config, LLMConfig, cargar_config, cargar_personalidad
+
+TOML_PRUEBA = """
+[asistente]
+nombre = "Prueba"
+idioma = "en"
+
+[wake_word]
+palabra = "hola prueba"
+
+[llm]
+modelo = "modelo-falso"
+temperatura = 0.5
+max_mensajes_historial = 4
+pensar = false
+mantener_cargado = "5m"
+"""
 
 
 def test_carga_config_real():
@@ -13,16 +29,32 @@ def test_carga_config_real():
     config = cargar_config()
     assert isinstance(config, Config)
     assert config.nombre  # no está vacío
+    assert config.llm.modelo
 
 
 def test_carga_config_personalizada(tmp_path: Path):
     """tmp_path es una carpeta temporal que pytest crea (y borra) para el test."""
     archivo = tmp_path / "settings.toml"
-    archivo.write_text(
-        '[asistente]\nnombre = "Prueba"\nidioma = "en"\n[wake_word]\npalabra = "hola prueba"\n',
-        encoding="utf-8",
-    )
+    archivo.write_text(TOML_PRUEBA, encoding="utf-8")
 
     config = cargar_config(archivo)
 
-    assert config == Config(nombre="Prueba", idioma="en", wake_word="hola prueba")
+    assert config == Config(
+        nombre="Prueba",
+        idioma="en",
+        wake_word="hola prueba",
+        llm=LLMConfig(
+            modelo="modelo-falso",
+            temperatura=0.5,
+            max_mensajes_historial=4,
+            pensar=False,
+            mantener_cargado="5m",
+        ),
+    )
+
+
+def test_personalidad_sustituye_nombre(tmp_path: Path):
+    archivo = tmp_path / "personalidad.txt"
+    archivo.write_text("Eres {nombre}, un asistente.\n", encoding="utf-8")
+
+    assert cargar_personalidad("Atlas", archivo) == "Eres Atlas, un asistente."

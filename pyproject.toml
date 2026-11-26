@@ -14,7 +14,9 @@ readme = "README.md"
 requires-python = ">=3.11"
 # Dependencias que necesita el asistente para funcionar.
 # Se irán añadiendo fase a fase (ollama, faster-whisper, piper...).
-dependencies = []
+dependencies = [
+    "ollama>=0.6",   # cliente para hablar con el servidor local de Ollama
+]
 
 [project.optional-dependencies]
 # Dependencias solo para desarrollar (tests y calidad de código).

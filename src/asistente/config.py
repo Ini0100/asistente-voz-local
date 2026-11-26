@@ -1,4 +1,4 @@
-"""Carga de la configuración del asistente desde config/settings.toml."""
+"""Carga de la configuración del asistente desde la carpeta config/."""
 
 import tomllib  # incluido en Python 3.11+, no hay que instalar nada
 from dataclasses import dataclass
@@ -7,7 +7,20 @@ from pathlib import Path
 # Ruta a la raíz del proyecto, calculada a partir de la ubicación de ESTE archivo:
 # src/asistente/config.py -> parents[0]=asistente, [1]=src, [2]=raíz del proyecto
 RAIZ_PROYECTO = Path(__file__).resolve().parents[2]
-RUTA_CONFIG = RAIZ_PROYECTO / "config" / "settings.toml"
+CARPETA_CONFIG = RAIZ_PROYECTO / "config"
+RUTA_CONFIG = CARPETA_CONFIG / "settings.toml"
+RUTA_PERSONALIDAD = CARPETA_CONFIG / "personalidad.txt"
+
+
+@dataclass(frozen=True)
+class LLMConfig:
+    """Configuración del modelo de lenguaje (el "cerebro")."""
+
+    modelo: str
+    temperatura: float
+    max_mensajes_historial: int
+    pensar: bool
+    mantener_cargado: str
 
 
 @dataclass(frozen=True)
@@ -21,6 +34,7 @@ class Config:
     nombre: str
     idioma: str
     wake_word: str
+    llm: LLMConfig  # una dataclass dentro de otra: agrupa lo relacionado
 
 
 def cargar_config(ruta: Path = RUTA_CONFIG) -> Config:
@@ -32,4 +46,12 @@ def cargar_config(ruta: Path = RUTA_CONFIG) -> Config:
         nombre=datos["asistente"]["nombre"],
         idioma=datos["asistente"]["idioma"],
         wake_word=datos["wake_word"]["palabra"],
+        # ** "desempaqueta" el diccionario: {"modelo": "x", ...} -> modelo="x", ...
+        llm=LLMConfig(**datos["llm"]),
     )
+
+
+def cargar_personalidad(nombre: str, ruta: Path = RUTA_PERSONALIDAD) -> str:
+    """Lee el prompt de sistema y sustituye {nombre} por el nombre del asistente."""
+    texto = ruta.read_text(encoding="utf-8")
+    return texto.replace("{nombre}", nombre).strip()

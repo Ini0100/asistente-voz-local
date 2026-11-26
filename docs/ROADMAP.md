@@ -26,7 +26,7 @@ Asistente virtual por voz 100 % local y gratuito. Cada fase termina con algo que
 ## Fases
 
 - [x] **Fase 0 – Preparar el proyecto.** venv, estructura `src/`, pyproject.toml, Git, tests y linter.
-- [ ] **Fase 1 – Cerebro.** Chat por consola con Ollama, streaming, personalidad, historial.
+- [x] **Fase 1 – Cerebro.** Chat por consola con Ollama, streaming, personalidad, historial, precarga del modelo.
 - [ ] **Fase 2 – Oídos.** Grabar micrófono y transcribir con faster-whisper.
 - [ ] **Fase 3 – Voz.** Síntesis con Piper, voz en español.
 - [ ] **Fase 4 – Conversación completa.** Bucle voz→LLM→voz, VAD, TTS por frases, hilos y colas.

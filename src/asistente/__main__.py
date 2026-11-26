@@ -5,14 +5,62 @@ Se puede ejecutar de dos formas:
     asistente            (comando creado por pyproject.toml)
 """
 
+import ollama
+
 from asistente import __version__
-from asistente.config import cargar_config
+from asistente.cerebro import Cerebro
+from asistente.config import cargar_config, cargar_personalidad
+
+AYUDA = "Comandos: /reset (olvidar conversación) · /salir (terminar)"
 
 
 def main() -> None:
     config = cargar_config()
-    print(f"{config.nombre} v{__version__} en línea.")
-    print(f"Idioma: {config.idioma} | Palabra de activación: '{config.wake_word}'")
+    cerebro = Cerebro(config.llm, cargar_personalidad(config.nombre))
+
+    print(f"Iniciando {config.nombre} v{__version__} · cargando {config.llm.modelo}...")
+    try:
+        cerebro.precalentar()
+    except ConnectionError:
+        print("[Error] No puedo conectar con Ollama. Ábrelo y vuelve a intentarlo.")
+        return
+    except ollama.ResponseError as e:
+        print(f"[Error de Ollama] {e.error}")
+        return
+
+    print(f"{config.nombre} en línea.")
+    print(AYUDA)
+
+    while True:
+        try:
+            texto = input("\nTú: ").strip()
+        except (EOFError, KeyboardInterrupt):  # Ctrl+Z / Ctrl+C
+            break
+
+        if not texto:
+            continue
+        if texto.lower() in ("/salir", "salir"):
+            break
+        if texto.lower() == "/reset":
+            cerebro.reiniciar()
+            print("(Conversación olvidada)")
+            continue
+
+        print(f"{config.nombre}: ", end="", flush=True)
+        try:
+            # Imprimimos cada trozo según llega. flush=True fuerza a mostrarlo ya,
+            # sin esperar a que haya un salto de línea.
+            for trozo in cerebro.responder(texto):
+                print(trozo, end="", flush=True)
+            print()
+        except ConnectionError:
+            print("\n[Error] No puedo conectar con Ollama. ¿Está abierto?")
+        except ollama.ResponseError as e:
+            print(f"\n[Error de Ollama] {e.error}")
+        except KeyboardInterrupt:
+            print("\n(Respuesta interrumpida)")
+
+    print(f"\n{config.nombre} desconectado. Hasta pronto.")
 
 
 # Este bloque solo se ejecuta si lanzas el archivo directamente,

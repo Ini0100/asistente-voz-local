@@ -7,3 +7,10 @@ idioma = "es"
 
 [wake_word]
 palabra = "hey jarvis"     # modelo preentrenado de openWakeWord (provisional, Fase 5)
+
+[llm]
+modelo = "gemma4:e2b"      # ~2B parámetros efectivos. Alternativa a probar: "qwen3.5:2b"
+temperatura = 0.7          # 0 = siempre la respuesta más probable · 1+ = más creativo/aleatorio
+max_mensajes_historial = 20  # mensajes que recuerda (10 tuyos + 10 suyos)
+pensar = false             # modo "razonamiento": más listo pero MUCHO más lento. Para voz, false
+mantener_cargado = "30m"   # tiempo que Ollama deja el modelo en memoria sin uso ("-1" = siempre)
