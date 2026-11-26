@@ -9,7 +9,7 @@ from datetime import datetime
 
 import pytest
 
-from asistente.contexto import contexto_actual, describir_momento
+from asistente.contexto import contexto_actual, describir_momento, saludo
 
 
 @pytest.mark.parametrize(
@@ -23,6 +23,22 @@ from asistente.contexto import contexto_actual, describir_momento
 )
 def test_describir_momento(momento, esperado):
     assert describir_momento(momento) == esperado
+
+
+@pytest.mark.parametrize(
+    ("hora", "esperado"),
+    [
+        (6, "Buenos días"),  # justo en el límite: los límites son donde más fallos hay
+        (13, "Buenos días"),
+        (14, "Buenas tardes"),
+        (20, "Buenas tardes"),
+        (21, "Buenas noches"),
+        (0, "Buenas noches"),
+        (5, "Buenas noches"),
+    ],
+)
+def test_saludo_segun_la_hora(hora, esperado):
+    assert saludo(datetime(2026, 11, 25, hora, 30)) == esperado
 
 
 def test_contexto_incluye_la_fecha():

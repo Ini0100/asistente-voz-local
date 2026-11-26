@@ -21,3 +21,10 @@ modelo = "small"           # tiny < base < small < medium: más grande = más pr
 dispositivo = "cpu"        # en CPU: la GPU la reservamos para el LLM
 tipo_computo = "int8"      # números de 8 bits: ~4x menos memoria y más rápido, casi sin perder calidad
 microfono = -1             # -1 = el predeterminado de Windows. Si no, el número de la lista de dispositivos
+
+[tts]
+# TTS = Text To Speech (texto -> voz), con Piper
+activada = true            # false = solo texto (también se cambia en vivo con /voz)
+voz = "es_ES-davefx-medium"  # se descarga sola a models/piper si no está
+velocidad = 1.1            # 1.0 normal · 0.8 más rápido · 1.2 más lento
+volumen = 0.7              # 0.0 a 1.0+

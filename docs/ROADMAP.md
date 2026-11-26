@@ -28,7 +28,7 @@ Asistente virtual por voz 100 % local y gratuito. Cada fase termina con algo que
 - [x] **Fase 0 – Preparar el proyecto.** venv, estructura `src/`, pyproject.toml, Git, tests y linter.
 - [x] **Fase 1 – Cerebro.** Chat por consola con Ollama, streaming, personalidad, historial, precarga del modelo.
 - [x] **Fase 2 – Oídos.** Grabar micrófono y transcribir con faster-whisper (funciona sin conexión). Fecha y hora inyectadas en el contexto.
-- [ ] **Fase 3 – Voz.** Síntesis con Piper, voz en español.
+- [x] **Fase 3 – Voz.** Síntesis con Piper (es_ES-davefx-medium), limpieza de texto para voz, comando /voz.
 - [ ] **Fase 4 – Conversación completa.** Bucle voz→LLM→voz, VAD, TTS por frases, hilos y colas.
 - [ ] **Fase 5 – Palabra de activación.** Escucha en segundo plano con openWakeWord; modelo propio.
 - [ ] **Fase 6 – Herramientas.** Function calling: apps, volumen, tiempo (Open-Meteo), recordatorios, **búsqueda en internet** (servicios gratuitos sin clave: Wikipedia, DuckDuckGo...). Lista blanca de acciones. Comparar gemma4:e2b vs qwen3.5:2b en fiabilidad de herramientas.

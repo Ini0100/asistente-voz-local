@@ -23,6 +23,15 @@ def describir_momento(momento: datetime) -> str:
     return f"{dia_semana} {momento.day} de {mes} de {momento.year}, {momento:%H:%M}"
 
 
+def saludo(momento: datetime) -> str:
+    """Saludo adecuado a la hora del día (horario español)."""
+    if 6 <= momento.hour < 14:
+        return "Buenos días"
+    if 14 <= momento.hour < 21:
+        return "Buenas tardes"
+    return "Buenas noches"  # de 21:00 a 5:59
+
+
 def contexto_actual(momento: datetime) -> str:
     """Bloque de texto que se añade al prompt de sistema en cada petición."""
     return (
