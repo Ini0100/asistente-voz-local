@@ -5,6 +5,8 @@ resultado. Comprobamos NUESTRA lógica (historial, recorte, errores),
 no la calidad del modelo.
 """
 
+from datetime import datetime
+
 import pytest
 
 from asistente.cerebro import Cerebro
@@ -47,15 +49,35 @@ def test_responde_por_trozos_y_guarda_historial():
     ]
 
 
+def reloj_fijo() -> datetime:
+    """Un reloj "congelado": siempre devuelve el mismo momento.
+
+    Con el reloj real, el resultado cambiaría cada minuto y el test no podría
+    comprobar el texto exacto. Esto es otro ejemplo de inyección de dependencias.
+    """
+    return datetime(2026, 11, 25, 17, 42)
+
+
 def test_envia_prompt_de_sistema_primero():
     cliente = ClienteFalso()
-    cerebro = Cerebro(CONFIG, "Eres un test.", cliente=cliente)
+    cerebro = Cerebro(CONFIG, "Eres un test.", cliente=cliente, reloj=reloj_fijo)
 
     list(cerebro.responder("Hola"))
 
     mensajes = cliente.llamadas[0]["messages"]
-    assert mensajes[0] == {"role": "system", "content": "Eres un test."}
+    assert mensajes[0]["role"] == "system"
+    assert mensajes[0]["content"].startswith("Eres un test.")
     assert mensajes[-1] == {"role": "user", "content": "Hola"}
+
+
+def test_prompt_de_sistema_incluye_fecha_y_hora():
+    cliente = ClienteFalso()
+    cerebro = Cerebro(CONFIG, "Eres un test.", cliente=cliente, reloj=reloj_fijo)
+
+    list(cerebro.responder("¿Qué hora es?"))
+
+    sistema = cliente.llamadas[0]["messages"][0]["content"]
+    assert "miércoles 25 de noviembre de 2026, 17:42" in sistema
 
 
 def test_recorta_historial_antiguo():
@@ -94,3 +116,16 @@ def test_reiniciar_olvida_conversacion():
     cerebro.reiniciar()
 
     assert cerebro.historial == []
+
+
+def test_envia_la_temperatura_configurada():
+    # PREPARAR
+    cliente = ClienteFalso()
+    cerebro = Cerebro(CONFIG, "x", cliente=cliente)
+
+    # ACTUAR
+    list(cerebro.responder("Temperatura"))
+
+    # COMPROBAR
+    opciones = cliente.llamadas[0]["options"]
+    assert opciones["temperature"] == 0.0

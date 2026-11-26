@@ -15,7 +15,10 @@ requires-python = ">=3.11"
 # Dependencias que necesita el asistente para funcionar.
 # Se irán añadiendo fase a fase (ollama, faster-whisper, piper...).
 dependencies = [
-    "ollama>=0.6",   # cliente para hablar con el servidor local de Ollama
+    "ollama>=0.6",            # cliente para hablar con el servidor local de Ollama
+    "faster-whisper>=1.2",    # voz -> texto (Whisper optimizado)
+    "sounddevice>=0.5",       # acceso al micrófono y altavoces
+    "numpy>=2.0",             # el audio se maneja como arrays de números
 ]
 
 [project.optional-dependencies]

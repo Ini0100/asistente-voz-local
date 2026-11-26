@@ -5,13 +5,35 @@ Se puede ejecutar de dos formas:
     asistente            (comando creado por pyproject.toml)
 """
 
+import time
+
 import ollama
 
 from asistente import __version__
 from asistente.cerebro import Cerebro
 from asistente.config import cargar_config, cargar_personalidad
+from asistente.oido import Grabadora, Transcriptor
 
-AYUDA = "Comandos: /reset (olvidar conversación) · /salir (terminar)"
+AYUDA = (
+    "Escribe tu mensaje, o pulsa Enter sin escribir nada para HABLAR.\n"
+    "Comandos: /reset (olvidar conversación) · /historial (ver nº de mensajes) · /salir (terminar)"
+)
+
+
+def escuchar(grabadora: Grabadora, transcriptor: Transcriptor) -> str:
+    """Graba hasta que el usuario pulse Enter y devuelve lo que ha dicho."""
+    print("🎙  Grabando... (pulsa Enter para terminar)")
+    audio = grabadora.grabar_hasta_enter()
+
+    inicio = time.perf_counter()
+    texto = transcriptor.transcribir(audio)
+    duracion = time.perf_counter() - inicio
+
+    if texto:
+        print(f"Tú (voz): {texto}   [{duracion:.1f}s]")
+    else:
+        print("(No he entendido nada)")
+    return texto
 
 
 def main() -> None:
@@ -28,6 +50,10 @@ def main() -> None:
         print(f"[Error de Ollama] {e.error}")
         return
 
+    print(f"Cargando reconocimiento de voz (whisper-{config.stt.modelo})...")
+    grabadora = Grabadora(config.stt.microfono)
+    transcriptor = Transcriptor(config.stt, idioma=config.idioma)
+
     print(f"{config.nombre} en línea.")
     print(AYUDA)
 
@@ -37,13 +63,18 @@ def main() -> None:
         except (EOFError, KeyboardInterrupt):  # Ctrl+Z / Ctrl+C
             break
 
-        if not texto:
-            continue
+        if not texto:  # Enter sin texto -> modo voz
+            texto = escuchar(grabadora, transcriptor)
+            if not texto:
+                continue
         if texto.lower() in ("/salir", "salir"):
             break
         if texto.lower() == "/reset":
             cerebro.reiniciar()
             print("(Conversación olvidada)")
+            continue
+        if texto.lower() == "/historial":
+            print(f"(Recuerdo {len(cerebro.historial)} mensajes)")
             continue
 
         print(f"{config.nombre}: ", end="", flush=True)

@@ -14,3 +14,10 @@ temperatura = 0.7          # 0 = siempre la respuesta más probable · 1+ = más
 max_mensajes_historial = 20  # mensajes que recuerda (10 tuyos + 10 suyos)
 pensar = false             # modo "razonamiento": más listo pero MUCHO más lento. Para voz, false
 mantener_cargado = "30m"   # tiempo que Ollama deja el modelo en memoria sin uso ("-1" = siempre)
+
+[stt]
+# STT = Speech To Text (voz -> texto), con faster-whisper
+modelo = "small"           # tiny < base < small < medium: más grande = más preciso y más lento
+dispositivo = "cpu"        # en CPU: la GPU la reservamos para el LLM
+tipo_computo = "int8"      # números de 8 bits: ~4x menos memoria y más rápido, casi sin perder calidad
+microfono = -1             # -1 = el predeterminado de Windows. Si no, el número de la lista de dispositivos

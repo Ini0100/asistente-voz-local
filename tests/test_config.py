@@ -5,7 +5,13 @@ pytest busca automáticamente archivos test_*.py y funciones test_*.
 
 from pathlib import Path
 
-from asistente.config import Config, LLMConfig, cargar_config, cargar_personalidad
+from asistente.config import (
+    Config,
+    LLMConfig,
+    STTConfig,
+    cargar_config,
+    cargar_personalidad,
+)
 
 TOML_PRUEBA = """
 [asistente]
@@ -21,6 +27,12 @@ temperatura = 0.5
 max_mensajes_historial = 4
 pensar = false
 mantener_cargado = "5m"
+
+[stt]
+modelo = "tiny"
+dispositivo = "cpu"
+tipo_computo = "int8"
+microfono = 3
 """
 
 
@@ -50,6 +62,7 @@ def test_carga_config_personalizada(tmp_path: Path):
             pensar=False,
             mantener_cargado="5m",
         ),
+        stt=STTConfig(modelo="tiny", dispositivo="cpu", tipo_computo="int8", microfono=3),
     )
 
 

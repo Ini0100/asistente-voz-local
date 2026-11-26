@@ -1,0 +1,31 @@
+"""Información "del mundo real" que le damos al modelo en cada mensaje.
+
+El LLM no tiene reloj ni acceso al ordenador: solo sabe lo que hay en el texto
+que le enviamos. Si necesita un dato (como la hora), se lo tenemos que dar,
+o se lo inventará (alucinación).
+"""
+
+from datetime import datetime
+
+# Escribimos los nombres a mano en lugar de usar strftime("%A"), porque este
+# depende del idioma configurado en Windows y podría salir "Wednesday".
+DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+MESES = [
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+]  # fmt: skip
+
+
+def describir_momento(momento: datetime) -> str:
+    """Convierte una fecha en texto legible: 'miércoles 25 de noviembre de 2026, 17:42'."""
+    dia_semana = DIAS[momento.weekday()]  # weekday(): lunes=0 ... domingo=6
+    mes = MESES[momento.month - 1]  # month va de 1 a 12, las listas empiezan en 0
+    return f"{dia_semana} {momento.day} de {mes} de {momento.year}, {momento:%H:%M}"
+
+
+def contexto_actual(momento: datetime) -> str:
+    """Bloque de texto que se añade al prompt de sistema en cada petición."""
+    return (
+        "Información actual (fiable, úsala si la necesitas):\n"
+        f"- Fecha y hora local: {describir_momento(momento)}"
+    )

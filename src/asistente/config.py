@@ -10,6 +10,8 @@ RAIZ_PROYECTO = Path(__file__).resolve().parents[2]
 CARPETA_CONFIG = RAIZ_PROYECTO / "config"
 RUTA_CONFIG = CARPETA_CONFIG / "settings.toml"
 RUTA_PERSONALIDAD = CARPETA_CONFIG / "personalidad.txt"
+# Los modelos descargados se guardan DENTRO del proyecto (ignorado por Git).
+CARPETA_MODELOS = RAIZ_PROYECTO / "models"
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,16 @@ class LLMConfig:
 
 
 @dataclass(frozen=True)
+class STTConfig:
+    """Configuración del reconocimiento de voz (los "oídos")."""
+
+    modelo: str
+    dispositivo: str
+    tipo_computo: str
+    microfono: int
+
+
+@dataclass(frozen=True)
 class Config:
     """Configuración del asistente.
 
@@ -35,6 +47,7 @@ class Config:
     idioma: str
     wake_word: str
     llm: LLMConfig  # una dataclass dentro de otra: agrupa lo relacionado
+    stt: STTConfig
 
 
 def cargar_config(ruta: Path = RUTA_CONFIG) -> Config:
@@ -48,6 +61,7 @@ def cargar_config(ruta: Path = RUTA_CONFIG) -> Config:
         wake_word=datos["wake_word"]["palabra"],
         # ** "desempaqueta" el diccionario: {"modelo": "x", ...} -> modelo="x", ...
         llm=LLMConfig(**datos["llm"]),
+        stt=STTConfig(**datos["stt"]),
     )
 
 
