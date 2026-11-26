@@ -10,10 +10,13 @@ Cómo se representa el sonido en un ordenador:
 Ejecuta `python -m asistente.oido` para ver la lista de micrófonos.
 """
 
+import queue
+
 import numpy as np
 import sounddevice as sd
 
-from asistente.config import CARPETA_MODELOS, STTConfig
+from asistente.config import CARPETA_MODELOS, STTConfig, VADConfig
+from asistente.vad import MUESTRAS_BLOQUE, DetectorVoz, detectar_frase
 
 FRECUENCIA = 16_000  # muestras por segundo (Hz). El _ es solo para leerlo mejor
 DURACION_MINIMA = 0.3  # segundos. Menos que esto es un clic, no una frase
@@ -26,33 +29,42 @@ class Grabadora:
         # -1 en la config significa "el predeterminado"; sounddevice usa None para eso
         self.microfono = None if microfono < 0 else microfono
 
-    def grabar_hasta_enter(self) -> np.ndarray:
-        """Graba desde ahora hasta que el usuario pulse Enter.
+    def grabar_frase(self, detector: DetectorVoz, config: VADConfig) -> np.ndarray:
+        """Graba hasta que el usuario termina de hablar (detectado con VAD).
 
-        sounddevice graba en SEGUNDO PLANO (otro hilo) y cada pocos milisegundos
-        llama a nuestra función `al_recibir_audio` con un bloque de muestras.
-        Mientras, el hilo principal se queda parado en input() esperando el Enter.
+        sounddevice graba en SEGUNDO PLANO (otro hilo) y cada 32 ms llama a
+        nuestra función `al_recibir_audio` con un bloque de muestras.
+        Otra vez productor-consumidor, como en el Locutor:
+            - Productor: el callback (hilo de audio) mete cada bloque en una cola.
+            - Consumidor: este hilo los saca y se los pasa a detectar_frase().
+        Así el callback nunca se retrasa (debe ser rapidísimo o se pierde audio).
         """
-        bloques: list[np.ndarray] = []
+        cola: queue.Queue[np.ndarray] = queue.Queue()
 
         def al_recibir_audio(datos, n_muestras, tiempo, estado):
             # Esto es un "callback": no lo llamamos nosotros, lo llama sounddevice.
             # Copiamos los datos porque sounddevice reutiliza ese espacio de memoria.
-            bloques.append(datos.copy())
+            # datos tiene forma (512, 1): [:, 0] lo deja en (512,), un canal plano.
+            cola.put(datos[:, 0].copy())
+
+        def bloques_del_microfono():
+            """Generador infinito: entrega los bloques según llegan."""
+            while True:
+                try:
+                    # timeout: así Ctrl+C puede interrumpir la espera en Windows
+                    yield cola.get(timeout=0.1)
+                except queue.Empty:
+                    continue
 
         with sd.InputStream(
             samplerate=FRECUENCIA,
             channels=1,
             dtype="float32",
+            blocksize=MUESTRAS_BLOQUE,  # bloques justo del tamaño que pide Silero
             device=self.microfono,
             callback=al_recibir_audio,
         ):
-            input()  # el micrófono graba mientras esperamos aquí
-
-        if not bloques:
-            return np.zeros(0, dtype=np.float32)
-        # Unimos todos los bloques y pasamos de forma (N, 1) a (N,): un canal plano
-        return np.concatenate(bloques)[:, 0]
+            return detectar_frase(bloques_del_microfono(), detector, config)
 
 
 class Transcriptor:

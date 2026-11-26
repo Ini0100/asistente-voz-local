@@ -36,6 +36,16 @@ class STTConfig:
 
 
 @dataclass(frozen=True)
+class VADConfig:
+    """Configuración de la detección de voz (saber cuándo terminas de hablar)."""
+
+    umbral: float
+    silencio_fin_ms: int
+    espera_max_s: float
+    duracion_max_s: float
+
+
+@dataclass(frozen=True)
 class TTSConfig:
     """Configuración de la síntesis de voz (la "boca")."""
 
@@ -58,6 +68,7 @@ class Config:
     wake_word: str
     llm: LLMConfig  # una dataclass dentro de otra: agrupa lo relacionado
     stt: STTConfig
+    vad: VADConfig
     tts: TTSConfig
 
 
@@ -73,6 +84,7 @@ def cargar_config(ruta: Path = RUTA_CONFIG) -> Config:
         # ** "desempaqueta" el diccionario: {"modelo": "x", ...} -> modelo="x", ...
         llm=LLMConfig(**datos["llm"]),
         stt=STTConfig(**datos["stt"]),
+        vad=VADConfig(**datos["vad"]),
         tts=TTSConfig(**datos["tts"]),
     )
 

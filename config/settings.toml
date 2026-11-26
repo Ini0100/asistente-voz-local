@@ -22,6 +22,13 @@ dispositivo = "cpu"        # en CPU: la GPU la reservamos para el LLM
 tipo_computo = "int8"      # números de 8 bits: ~4x menos memoria y más rápido, casi sin perder calidad
 microfono = -1             # -1 = el predeterminado de Windows. Si no, el número de la lista de dispositivos
 
+[vad]
+# VAD = Voice Activity Detection: detecta cuándo hablas y cuándo te callas
+umbral = 0.5               # 0-1: probabilidad mínima para considerar que es voz
+silencio_fin_ms = 900      # silencio necesario para dar tu frase por terminada
+espera_max_s = 6.0         # si no empiezas a hablar en este tiempo, deja de escuchar
+duracion_max_s = 30.0      # límite de seguridad por si nunca detecta silencio (ruido)
+
 [tts]
 # TTS = Text To Speech (texto -> voz), con Piper
 activada = true            # false = solo texto (también se cambia en vivo con /voz)

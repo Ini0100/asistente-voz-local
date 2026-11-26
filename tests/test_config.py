@@ -10,6 +10,7 @@ from asistente.config import (
     LLMConfig,
     STTConfig,
     TTSConfig,
+    VADConfig,
     cargar_config,
     cargar_personalidad,
 )
@@ -34,6 +35,12 @@ modelo = "tiny"
 dispositivo = "cpu"
 tipo_computo = "int8"
 microfono = 3
+
+[vad]
+umbral = 0.6
+silencio_fin_ms = 500
+espera_max_s = 3.0
+duracion_max_s = 10.0
 
 [tts]
 activada = false
@@ -70,6 +77,7 @@ def test_carga_config_personalizada(tmp_path: Path):
             mantener_cargado="5m",
         ),
         stt=STTConfig(modelo="tiny", dispositivo="cpu", tipo_computo="int8", microfono=3),
+        vad=VADConfig(umbral=0.6, silencio_fin_ms=500, espera_max_s=3.0, duracion_max_s=10.0),
         tts=TTSConfig(activada=False, voz="voz-falsa", velocidad=1.1, volumen=0.5),
     )
 

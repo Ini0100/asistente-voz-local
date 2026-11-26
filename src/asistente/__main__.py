@@ -12,24 +12,41 @@ import ollama
 
 from asistente import __version__
 from asistente.cerebro import Cerebro
-from asistente.config import cargar_config, cargar_personalidad
+from asistente.comandos import interpretar_comando
+from asistente.config import VADConfig, cargar_config, cargar_personalidad
 from asistente.contexto import saludo
 from asistente.frases import DivisorFrases
 from asistente.locutor import Locutor
 from asistente.oido import Grabadora, Transcriptor
+from asistente.vad import DetectorVoz
 from asistente.voz import Voz
 
 AYUDA = (
     "Escribe tu mensaje, o pulsa Enter sin escribir nada para HABLAR.\n"
+    "Los comandos se pueden escribir (con o sin /) o decir en voz alta.\n"
     "Comandos: /reset (olvidar conversación) · /historial (ver nº de mensajes)\n"
-    "          /voz (activar/desactivar voz) · /salir (terminar)"
+    "          /voz (activar/desactivar voz) · /conversacion (hablar sin pulsar nada)\n"
+    "          /salir (terminar)"
 )
 
 
-def escuchar(grabadora: Grabadora, transcriptor: Transcriptor) -> str:
-    """Graba hasta que el usuario pulse Enter y devuelve lo que ha dicho."""
-    print("🎙  Grabando... (pulsa Enter para terminar)")
-    audio = grabadora.grabar_hasta_enter()
+def escuchar(
+    grabadora: Grabadora,
+    detector: DetectorVoz,
+    transcriptor: Transcriptor,
+    config_vad: VADConfig,
+) -> str:
+    """Escucha hasta que el usuario termina de hablar y devuelve lo que ha dicho."""
+    print("🎙  Te escucho...")
+    try:
+        audio = grabadora.grabar_frase(detector, config_vad)
+    except KeyboardInterrupt:
+        print("(Escucha cancelada)")
+        return ""
+
+    if audio.size == 0:
+        print("(No te he oído)")
+        return ""
 
     inicio = time.perf_counter()
     texto = transcriptor.transcribir(audio)
@@ -101,7 +118,12 @@ def main() -> None:
 
     print(f"Cargando reconocimiento de voz (whisper-{config.stt.modelo})...")
     grabadora = Grabadora(config.stt.microfono)
+    detector = DetectorVoz()
     transcriptor = Transcriptor(config.stt, idioma=config.idioma)
+
+    def oir() -> str:
+        """Atajo para no repetir los 4 argumentos de escuchar() cada vez."""
+        return escuchar(grabadora, detector, transcriptor, config.vad)
 
     print(f"Cargando voz ({config.tts.voz})...")
     voz = Voz(config.tts)
@@ -118,31 +140,49 @@ def main() -> None:
     print(AYUDA)
     anunciar(f"{saludo(datetime.now())}. {config.nombre} en línea.", locutor_activo())
 
+    # En modo conversación no se espera al teclado: se vuelve a escuchar
+    # automáticamente después de cada respuesta.
+    modo_conversacion = False
+
     while True:
-        try:
-            texto = input("\nTú: ").strip()
-        except (EOFError, KeyboardInterrupt):  # Ctrl+Z / Ctrl+C
-            break
-
-        if not texto:  # Enter sin texto -> modo voz
-            texto = escuchar(grabadora, transcriptor)
-            if not texto:
+        if modo_conversacion:
+            print()
+            texto = oir()
+            if not texto:  # silencio prolongado o Ctrl+C -> volvemos al teclado
+                modo_conversacion = False
+                print("(Fin del modo conversación)")
                 continue
-        if texto.lower() in ("/salir", "salir"):
-            break
-        if texto.lower() == "/reset":
-            cerebro.reiniciar()
-            print("(Conversación olvidada)")
-            continue
-        if texto.lower() == "/historial":
-            print(f"(Recuerdo {len(cerebro.historial)} mensajes)")
-            continue
-        if texto.lower() == "/voz":
-            voz_activada = not voz_activada  # not invierte: True <-> False
-            print(f"(Voz {'activada' if voz_activada else 'desactivada'})")
-            continue
+        else:
+            try:
+                texto = input("\nTú: ").strip()
+            except (EOFError, KeyboardInterrupt):  # Ctrl+Z / Ctrl+C
+                break
+            if not texto:  # Enter sin texto -> escuchar una frase
+                texto = oir()
+                if not texto:
+                    continue
 
-        responder(cerebro, texto, config.nombre, locutor_activo())
+        # match compara el valor con cada "case" y ejecuta el primero que encaja.
+        # case None: no era un comando -> se lo enviamos al LLM.
+        match interpretar_comando(texto):
+            case "salir":
+                break
+            case "conversacion":
+                modo_conversacion = True
+                print(
+                    "(Modo conversación: te escucho sin pulsar nada. Para salir, quédate "
+                    f"callado {config.vad.espera_max_s:.0f} s, pulsa Ctrl+C o di «salir»)"
+                )
+            case "reset":
+                cerebro.reiniciar()
+                print("(Conversación olvidada)")
+            case "historial":
+                print(f"(Recuerdo {len(cerebro.historial)} mensajes)")
+            case "voz":
+                voz_activada = not voz_activada  # not invierte: True <-> False
+                print(f"(Voz {'activada' if voz_activada else 'desactivada'})")
+            case None:
+                responder(cerebro, texto, config.nombre, locutor_activo())
 
     print()
     anunciar(f"{config.nombre} desconectado. Hasta pronto.", locutor_activo())
