@@ -15,6 +15,7 @@ from asistente.comandos import interpretar_comando, quitar_tildes
         ("¿Historial?", "historial"),
         ("/voz", "voz"),
         ("Reset", "reset"),
+        ("Reposo.", "reposo"),
         # Lo que NO debe ser un comando:
         ("¿Cómo funciona un avión?", None),
         ("quiero salir a cenar", None),  # contiene "salir", pero no ES "salir"

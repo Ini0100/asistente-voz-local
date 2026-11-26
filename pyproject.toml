@@ -20,6 +20,7 @@ dependencies = [
     "sounddevice>=0.5",       # acceso al micrófono y altavoces
     "numpy>=2.0",             # el audio se maneja como arrays de números
     "piper-tts>=1.3",         # texto -> voz, rápido y en local
+    "openwakeword>=0.6",      # palabra de activación ("Hey Jarvis")
 ]
 
 [project.optional-dependencies]

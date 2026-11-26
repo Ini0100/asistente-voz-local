@@ -30,7 +30,7 @@ Asistente virtual por voz 100 % local y gratuito. Cada fase termina con algo que
 - [x] **Fase 2 – Oídos.** Grabar micrófono y transcribir con faster-whisper (funciona sin conexión). Fecha y hora inyectadas en el contexto.
 - [x] **Fase 3 – Voz.** Síntesis con Piper (es_ES-davefx-medium), limpieza de texto para voz, comando /voz.
 - [x] **Fase 4 – Conversación completa.** Habla por frases en un hilo (Locutor + cola), VAD con Silero (fin de frase automático), modo conversación continua. Latencia hasta la primera palabra: ~2,3 s → ~0,9 s.
-- [ ] **Fase 5 – Palabra de activación.** Escucha en segundo plano con openWakeWord; modelo propio.
+- [x] **Fase 5 – Palabra de activación.** "Hey Jarvis" con openWakeWord (modelo preentrenado), modos teclado/reposo/conversación, pitidos generados con numpy. *Pendiente para Fase 8: entrenar un modelo propio con el nombre definitivo.*
 - [ ] **Fase 6 – Herramientas.** Function calling: apps, volumen, tiempo (Open-Meteo), recordatorios, **búsqueda en internet** (servicios gratuitos sin clave: Wikipedia, DuckDuckGo...). Lista blanca de acciones. Comparar gemma4:e2b vs qwen3.5:2b en fiabilidad de herramientas.
 - [ ] **Fase 7 – Memoria.** SQLite + embeddings, recuperación de recuerdos relevantes (RAG).
 - [ ] **Fase 8 – Pulido.** Interrupciones, logs, tests, manejo de errores, GUI opcional, demo.

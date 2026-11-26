@@ -7,10 +7,12 @@ Se puede ejecutar de dos formas:
 
 import time
 from datetime import datetime
+from enum import Enum
 
 import ollama
 
 from asistente import __version__
+from asistente.activacion import DetectorPalabra
 from asistente.cerebro import Cerebro
 from asistente.comandos import interpretar_comando
 from asistente.config import VADConfig, cargar_config, cargar_personalidad
@@ -18,16 +20,32 @@ from asistente.contexto import saludo
 from asistente.frases import DivisorFrases
 from asistente.locutor import Locutor
 from asistente.oido import Grabadora, Transcriptor
+from asistente.sonidos import reproducir, sonido_activacion, sonido_reposo
 from asistente.vad import DetectorVoz
 from asistente.voz import Voz
 
 AYUDA = (
     "Escribe tu mensaje, o pulsa Enter sin escribir nada para HABLAR.\n"
     "Los comandos se pueden escribir (con o sin /) o decir en voz alta.\n"
-    "Comandos: /reset (olvidar conversación) · /historial (ver nº de mensajes)\n"
-    "          /voz (activar/desactivar voz) · /conversacion (hablar sin pulsar nada)\n"
-    "          /salir (terminar)"
+    "Comandos: /reposo (esperar la palabra de activación) · /conversacion (hablar sin pulsar)\n"
+    "          /reset (olvidar conversación) · /historial (ver nº de mensajes)\n"
+    "          /voz (activar/desactivar voz) · /salir (terminar)"
 )
+
+
+class Modo(Enum):
+    """Los modos del asistente (otra máquina de estados, como FinDeFrase).
+
+    TECLADO --(/reposo)--> REPOSO --("Hey Jarvis")--> CONVERSACION
+       ^                    ^  |                          |
+       |                    |  +--(Ctrl+C)--> TECLADO     |
+       +--(silencio, si se  +----(silencio)---------------+
+           entró desde el teclado)
+    """
+
+    TECLADO = "teclado"  # espera a que escribas (o pulses Enter para hablar)
+    REPOSO = "reposo"  # escucha en segundo plano esperando la palabra de activación
+    CONVERSACION = "conversacion"  # te escucha sin pulsar nada, frase tras frase
 
 
 def escuchar(
@@ -125,6 +143,9 @@ def main() -> None:
         """Atajo para no repetir los 4 argumentos de escuchar() cada vez."""
         return escuchar(grabadora, detector, transcriptor, config.vad)
 
+    print(f"Cargando palabra de activación ({config.wake_word.palabra})...")
+    detector_palabra = DetectorPalabra(config.wake_word)
+
     print(f"Cargando voz ({config.tts.voz})...")
     voz = Voz(config.tts)
     voz.precalentar()
@@ -140,19 +161,44 @@ def main() -> None:
     print(AYUDA)
     anunciar(f"{saludo(datetime.now())}. {config.nombre} en línea.", locutor_activo())
 
-    # En modo conversación no se espera al teclado: se vuelve a escuchar
-    # automáticamente después de cada respuesta.
-    modo_conversacion = False
+    modo = Modo.REPOSO if config.wake_word.activada else Modo.TECLADO
+    # A dónde volver cuando una conversación termina por silencio:
+    # al reposo si nos despertaron con la palabra, al teclado si no.
+    modo_base = modo
+    avisado_reposo = False  # para no repetir el mensaje de reposo en cada vuelta
 
     while True:
-        if modo_conversacion:
+        # ------------------------------------------------ 1. Conseguir el texto
+        if modo is Modo.REPOSO:
+            if not avisado_reposo:
+                print(
+                    f"\n💤 En reposo. Di «{config.wake_word.palabra}» para activarme "
+                    "(Ctrl+C para usar el teclado)."
+                )
+                avisado_reposo = True
+            try:
+                grabadora.esperar_palabra(detector_palabra, config.wake_word.umbral)
+            except KeyboardInterrupt:
+                print("\n(Modo teclado)")
+                modo = modo_base = Modo.TECLADO
+                avisado_reposo = False
+                continue
+            reproducir(sonido_activacion())  # "te escucho"
+            modo, modo_base = Modo.CONVERSACION, Modo.REPOSO
+            continue
+
+        if modo is Modo.CONVERSACION:
             print()
             texto = oir()
-            if not texto:  # silencio prolongado o Ctrl+C -> volvemos al teclado
-                modo_conversacion = False
-                print("(Fin del modo conversación)")
+            if not texto:  # silencio prolongado o Ctrl+C -> volvemos al modo base
+                modo = modo_base
+                if modo is Modo.REPOSO:
+                    reproducir(sonido_reposo())  # "me retiro"
+                    avisado_reposo = False
+                else:
+                    print("(Fin del modo conversación)")
                 continue
-        else:
+        else:  # Modo.TECLADO
             try:
                 texto = input("\nTú: ").strip()
             except (EOFError, KeyboardInterrupt):  # Ctrl+Z / Ctrl+C
@@ -162,13 +208,17 @@ def main() -> None:
                 if not texto:
                     continue
 
+        # ------------------------------------------------ 2. Comando o pregunta
         # match compara el valor con cada "case" y ejecuta el primero que encaja.
         # case None: no era un comando -> se lo enviamos al LLM.
         match interpretar_comando(texto):
             case "salir":
                 break
+            case "reposo":
+                modo = modo_base = Modo.REPOSO
+                avisado_reposo = False
             case "conversacion":
-                modo_conversacion = True
+                modo, modo_base = Modo.CONVERSACION, Modo.TECLADO
                 print(
                     "(Modo conversación: te escucho sin pulsar nada. Para salir, quédate "
                     f"callado {config.vad.espera_max_s:.0f} s, pulsa Ctrl+C o di «salir»)"

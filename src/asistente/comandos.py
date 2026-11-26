@@ -7,7 +7,7 @@ NORMALIZAMOS el texto: lo llevamos a una forma única antes de compararlo.
 
 import unicodedata
 
-COMANDOS = {"salir", "reset", "historial", "voz", "conversacion"}
+COMANDOS = {"salir", "reset", "historial", "voz", "conversacion", "reposo"}
 
 # Caracteres que sobran alrededor de un comando: barra, signos y espacios
 _SOBRANTES = "/.,;:!¡?¿ \t\n"

@@ -15,6 +15,16 @@ CARPETA_MODELOS = RAIZ_PROYECTO / "models"
 
 
 @dataclass(frozen=True)
+class WakeWordConfig:
+    """Configuración de la palabra de activación."""
+
+    activada: bool
+    palabra: str
+    modelo: str
+    umbral: float
+
+
+@dataclass(frozen=True)
 class LLMConfig:
     """Configuración del modelo de lenguaje (el "cerebro")."""
 
@@ -65,7 +75,7 @@ class Config:
 
     nombre: str
     idioma: str
-    wake_word: str
+    wake_word: WakeWordConfig
     llm: LLMConfig  # una dataclass dentro de otra: agrupa lo relacionado
     stt: STTConfig
     vad: VADConfig
@@ -80,8 +90,8 @@ def cargar_config(ruta: Path = RUTA_CONFIG) -> Config:
     return Config(
         nombre=datos["asistente"]["nombre"],
         idioma=datos["asistente"]["idioma"],
-        wake_word=datos["wake_word"]["palabra"],
         # ** "desempaqueta" el diccionario: {"modelo": "x", ...} -> modelo="x", ...
+        wake_word=WakeWordConfig(**datos["wake_word"]),
         llm=LLMConfig(**datos["llm"]),
         stt=STTConfig(**datos["stt"]),
         vad=VADConfig(**datos["vad"]),

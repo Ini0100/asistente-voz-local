@@ -6,7 +6,11 @@ nombre = "Jarvis"          # provisional, hasta que elijamos nombre definitivo
 idioma = "es"
 
 [wake_word]
-palabra = "hey jarvis"     # modelo preentrenado de openWakeWord (provisional, Fase 5)
+# Palabra de activación con openWakeWord
+activada = true            # true = arranca "en reposo" esperando la palabra; false = teclado
+palabra = "Hey Jarvis"     # solo para mostrarla en pantalla
+modelo = "hey_jarvis_v0.1" # archivo en models/openwakeword (se descarga solo si falta)
+umbral = 0.5               # 0-1: más alto = menos activaciones falsas, pero más difícil activarlo
 
 [llm]
 modelo = "gemma4:e2b"      # ~2B parámetros efectivos. Alternativa a probar: "qwen3.5:2b"

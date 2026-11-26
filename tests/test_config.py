@@ -11,6 +11,7 @@ from asistente.config import (
     STTConfig,
     TTSConfig,
     VADConfig,
+    WakeWordConfig,
     cargar_config,
     cargar_personalidad,
 )
@@ -21,7 +22,10 @@ nombre = "Prueba"
 idioma = "en"
 
 [wake_word]
+activada = false
 palabra = "hola prueba"
+modelo = "modelo_falso_v1"
+umbral = 0.7
 
 [llm]
 modelo = "modelo-falso"
@@ -68,7 +72,9 @@ def test_carga_config_personalizada(tmp_path: Path):
     assert config == Config(
         nombre="Prueba",
         idioma="en",
-        wake_word="hola prueba",
+        wake_word=WakeWordConfig(
+            activada=False, palabra="hola prueba", modelo="modelo_falso_v1", umbral=0.7
+        ),
         llm=LLMConfig(
             modelo="modelo-falso",
             temperatura=0.5,

@@ -11,10 +11,13 @@ Ejecuta `python -m asistente.oido` para ver la lista de micrófonos.
 """
 
 import queue
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import numpy as np
 import sounddevice as sd
 
+from asistente.activacion import MUESTRAS_BLOQUE_PALABRA, DetectorPalabra, esperar_activacion
 from asistente.config import CARPETA_MODELOS, STTConfig, VADConfig
 from asistente.vad import MUESTRAS_BLOQUE, DetectorVoz, detectar_frase
 
@@ -30,13 +33,29 @@ class Grabadora:
         self.microfono = None if microfono < 0 else microfono
 
     def grabar_frase(self, detector: DetectorVoz, config: VADConfig) -> np.ndarray:
-        """Graba hasta que el usuario termina de hablar (detectado con VAD).
+        """Graba hasta que el usuario termina de hablar (detectado con VAD)."""
+        # Silero quiere bloques de 512 muestras en float32 (-1.0 a 1.0)
+        with self._microfono(MUESTRAS_BLOQUE, "float32") as bloques:
+            return detectar_frase(bloques, detector, config)
 
-        sounddevice graba en SEGUNDO PLANO (otro hilo) y cada 32 ms llama a
-        nuestra función `al_recibir_audio` con un bloque de muestras.
-        Otra vez productor-consumidor, como en el Locutor:
+    def esperar_palabra(self, detector: DetectorPalabra, umbral: float) -> bool:
+        """Escucha (sin límite de tiempo) hasta oír la palabra de activación."""
+        # openWakeWord quiere bloques de 1280 muestras en int16 (-32768 a 32767)
+        with self._microfono(MUESTRAS_BLOQUE_PALABRA, "int16") as bloques:
+            return esperar_activacion(bloques, detector, umbral)
+
+    @contextmanager
+    def _microfono(self, tamano_bloque: int, tipo: str) -> Iterator[Iterator[np.ndarray]]:
+        """Abre el micrófono y entrega un generador de bloques de audio.
+
+        Es un "gestor de contexto" hecho por nosotros: se usa con `with`, igual
+        que `with open(...)`. Todo lo que va antes del `yield` se ejecuta al
+        entrar en el with (abrir el micrófono); lo de después, al salir (cerrarlo).
+
+        sounddevice graba en SEGUNDO PLANO (otro hilo) y llama a nuestra función
+        `al_recibir_audio` con cada bloque. Es productor-consumidor otra vez:
             - Productor: el callback (hilo de audio) mete cada bloque en una cola.
-            - Consumidor: este hilo los saca y se los pasa a detectar_frase().
+            - Consumidor: quien recorre el generador los va sacando.
         Así el callback nunca se retrasa (debe ser rapidísimo o se pierde audio).
         """
         cola: queue.Queue[np.ndarray] = queue.Queue()
@@ -44,10 +63,10 @@ class Grabadora:
         def al_recibir_audio(datos, n_muestras, tiempo, estado):
             # Esto es un "callback": no lo llamamos nosotros, lo llama sounddevice.
             # Copiamos los datos porque sounddevice reutiliza ese espacio de memoria.
-            # datos tiene forma (512, 1): [:, 0] lo deja en (512,), un canal plano.
+            # datos tiene forma (N, 1): [:, 0] lo deja en (N,), un canal plano.
             cola.put(datos[:, 0].copy())
 
-        def bloques_del_microfono():
+        def bloques_del_microfono() -> Iterator[np.ndarray]:
             """Generador infinito: entrega los bloques según llegan."""
             while True:
                 try:
@@ -59,12 +78,12 @@ class Grabadora:
         with sd.InputStream(
             samplerate=FRECUENCIA,
             channels=1,
-            dtype="float32",
-            blocksize=MUESTRAS_BLOQUE,  # bloques justo del tamaño que pide Silero
+            dtype=tipo,
+            blocksize=tamano_bloque,
             device=self.microfono,
             callback=al_recibir_audio,
         ):
-            return detectar_frase(bloques_del_microfono(), detector, config)
+            yield bloques_del_microfono()
 
 
 class Transcriptor:
