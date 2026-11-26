@@ -14,6 +14,8 @@ from asistente import __version__
 from asistente.cerebro import Cerebro
 from asistente.config import cargar_config, cargar_personalidad
 from asistente.contexto import saludo
+from asistente.frases import DivisorFrases
+from asistente.locutor import Locutor
 from asistente.oido import Grabadora, Transcriptor
 from asistente.voz import Voz
 
@@ -40,37 +42,47 @@ def escuchar(grabadora: Grabadora, transcriptor: Transcriptor) -> str:
     return texto
 
 
-def responder(cerebro: Cerebro, texto: str, nombre: str) -> str:
-    """Muestra la respuesta según llega y la devuelve completa ("" si falla)."""
+def responder(cerebro: Cerebro, texto: str, nombre: str, locutor: Locutor | None) -> None:
+    """Muestra la respuesta según llega y, si hay locutor, la dice frase a frase.
+
+    locutor=None significa "voz desactivada": solo texto.
+    """
     print(f"{nombre}: ", end="", flush=True)
-    trozos: list[str] = []
+    divisor = DivisorFrases()
     try:
-        # Imprimimos cada trozo según llega. flush=True fuerza a mostrarlo ya,
-        # sin esperar a que haya un salto de línea.
         for trozo in cerebro.responder(texto):
+            # Imprimimos cada trozo según llega. flush=True fuerza a mostrarlo ya.
             print(trozo, end="", flush=True)
-            trozos.append(trozo)
+            if locutor:
+                # En cuanto se completa una frase, va a la cola del Locutor, que
+                # empieza a decirla MIENTRAS el LLM sigue generando la siguiente.
+                for frase in divisor.alimentar(trozo):
+                    locutor.decir(frase)
         print()
+        if locutor:
+            resto = divisor.vaciar()  # la última frase puede no acabar en punto
+            if resto:
+                locutor.decir(resto)
+            locutor.esperar()  # no volvemos a escuchar hasta que termine de hablar
     except ConnectionError:
         print("\n[Error] No puedo conectar con Ollama. ¿Está abierto?")
-        return ""
     except ollama.ResponseError as e:
         print(f"\n[Error de Ollama] {e.error}")
-        return ""
     except KeyboardInterrupt:
+        if locutor:
+            locutor.callar()
         print("\n(Respuesta interrumpida)")
-        return ""
-    return "".join(trozos)
 
 
-def anunciar(texto: str, voz: Voz, voz_activada: bool) -> None:
+def anunciar(texto: str, locutor: Locutor | None) -> None:
     """Muestra un mensaje del asistente y, si la voz está activada, lo dice."""
     print(texto)
-    if voz_activada:
+    if locutor:
+        locutor.decir(texto)
         try:
-            voz.decir(texto)
+            locutor.esperar()
         except KeyboardInterrupt:
-            pass  # si el usuario corta el saludo o la despedida, no pasa nada
+            locutor.callar()  # si el usuario corta el saludo o la despedida
 
 
 def main() -> None:
@@ -94,12 +106,17 @@ def main() -> None:
     print(f"Cargando voz ({config.tts.voz})...")
     voz = Voz(config.tts)
     voz.precalentar()
+    locutor = Locutor(voz)  # arranca el hilo que hablará en segundo plano
     # Copiamos el valor de la config a una variable porque la config es
     # inmutable (frozen) y queremos poder cambiarlo en vivo con /voz.
     voz_activada = config.tts.activada
 
+    def locutor_activo() -> Locutor | None:
+        """El locutor si la voz está activada; None si no."""
+        return locutor if voz_activada else None
+
     print(AYUDA)
-    anunciar(f"{saludo(datetime.now())}. {config.nombre} en línea.", voz, voz_activada)
+    anunciar(f"{saludo(datetime.now())}. {config.nombre} en línea.", locutor_activo())
 
     while True:
         try:
@@ -125,15 +142,11 @@ def main() -> None:
             print(f"(Voz {'activada' if voz_activada else 'desactivada'})")
             continue
 
-        respuesta = responder(cerebro, texto, config.nombre)
-        if respuesta and voz_activada:
-            try:
-                voz.decir(respuesta)
-            except KeyboardInterrupt:
-                print("(Voz interrumpida)")
+        responder(cerebro, texto, config.nombre, locutor_activo())
 
     print()
-    anunciar(f"{config.nombre} desconectado. Hasta pronto.", voz, voz_activada)
+    anunciar(f"{config.nombre} desconectado. Hasta pronto.", locutor_activo())
+    locutor.cerrar()
 
 
 # Este bloque solo se ejecuta si lanzas el archivo directamente,

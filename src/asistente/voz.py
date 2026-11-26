@@ -71,6 +71,10 @@ class Voz:
             sd.stop()  # Ctrl+C corta la voz en seco
             raise
 
+    def parar(self) -> None:
+        """Corta en seco el audio que esté sonando (se puede llamar desde otro hilo)."""
+        sd.stop()
+
     def precalentar(self) -> None:
         """La primera síntesis es lenta (se inicializa el motor): la hacemos ya."""
         self.sintetizar("Hola.")
