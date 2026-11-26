@@ -1,0 +1,33 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# --- Entorno virtual ---
+.venv/
+
+# --- Herramientas ---
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# --- Datos locales del asistente (pesados o privados) ---
+# Modelos de voz, wake word, etc. (se descargan, no se suben)
+models/
+# Memoria, base de datos, historial de conversaciones
+data/
+# Grabaciones de prueba y logs
+*.wav
+*.log
+
+# --- Secretos y configuración personal ---
+.env
+config/local.yaml
+
+# --- Sistema / editores ---
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

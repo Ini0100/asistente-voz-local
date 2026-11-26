@@ -1,0 +1,42 @@
+# pyproject.toml: la "ficha técnica" del proyecto.
+# Es el estándar moderno de Python: aquí se declara el nombre, la versión,
+# las dependencias y la configuración de herramientas (pytest, ruff...).
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "asistente"
+version = "0.1.0"
+description = "Asistente virtual por voz 100% local (Ollama + Whisper + Piper)"
+readme = "README.md"
+requires-python = ">=3.11"
+# Dependencias que necesita el asistente para funcionar.
+# Se irán añadiendo fase a fase (ollama, faster-whisper, piper...).
+dependencies = []
+
+[project.optional-dependencies]
+# Dependencias solo para desarrollar (tests y calidad de código).
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[project.scripts]
+# Crea el comando "asistente" en la terminal, que ejecuta la función main().
+asistente = "asistente.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+# E/F: errores básicos · I: orden de imports · UP: sintaxis moderna · B: bugs típicos
+select = ["E", "F", "I", "UP", "B"]

@@ -1,0 +1,9 @@
+# Configuración del asistente.
+# Cambia aquí el nombre o la palabra de activación sin tocar el código.
+
+[asistente]
+nombre = "Jarvis"          # provisional, hasta que elijamos nombre definitivo
+idioma = "es"
+
+[wake_word]
+palabra = "hey jarvis"     # modelo preentrenado de openWakeWord (provisional, Fase 5)
