@@ -32,9 +32,12 @@ def saludo(momento: datetime) -> str:
     return "Buenas noches"  # de 21:00 a 5:59
 
 
-def contexto_actual(momento: datetime) -> str:
+def contexto_actual(momento: datetime, ciudad: str | None = None) -> str:
     """Bloque de texto que se añade al prompt de sistema en cada petición."""
-    return (
-        "Información actual (fiable, úsala si la necesitas):\n"
-        f"- Fecha y hora local: {describir_momento(momento)}"
-    )
+    lineas = [
+        "Información actual (fiable, úsala si la necesitas):",
+        f"- Fecha y hora local: {describir_momento(momento)}",
+    ]
+    if ciudad:
+        lineas.append(f"- El usuario está en {ciudad} (úsala si no menciona otro lugar)")
+    return "\n".join(lineas)

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from asistente.config import (
     Config,
+    HerramientasConfig,
     LLMConfig,
     STTConfig,
     TTSConfig,
@@ -33,6 +34,10 @@ temperatura = 0.5
 max_mensajes_historial = 4
 pensar = false
 mantener_cargado = "5m"
+
+[herramientas]
+activadas = true
+ciudad = "Sevilla"
 
 [stt]
 modelo = "tiny"
@@ -82,6 +87,7 @@ def test_carga_config_personalizada(tmp_path: Path):
             pensar=False,
             mantener_cargado="5m",
         ),
+        herramientas=HerramientasConfig(activadas=True, ciudad="Sevilla"),
         stt=STTConfig(modelo="tiny", dispositivo="cpu", tipo_computo="int8", microfono=3),
         vad=VADConfig(umbral=0.6, silencio_fin_ms=500, espera_max_s=3.0, duracion_max_s=10.0),
         tts=TTSConfig(activada=False, voz="voz-falsa", velocidad=1.1, volumen=0.5),

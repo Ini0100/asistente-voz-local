@@ -36,6 +36,14 @@ class LLMConfig:
 
 
 @dataclass(frozen=True)
+class HerramientasConfig:
+    """Configuración de las herramientas (lo que el asistente puede HACER)."""
+
+    activadas: bool
+    ciudad: str
+
+
+@dataclass(frozen=True)
 class STTConfig:
     """Configuración del reconocimiento de voz (los "oídos")."""
 
@@ -77,6 +85,7 @@ class Config:
     idioma: str
     wake_word: WakeWordConfig
     llm: LLMConfig  # una dataclass dentro de otra: agrupa lo relacionado
+    herramientas: HerramientasConfig
     stt: STTConfig
     vad: VADConfig
     tts: TTSConfig
@@ -93,6 +102,7 @@ def cargar_config(ruta: Path = RUTA_CONFIG) -> Config:
         # ** "desempaqueta" el diccionario: {"modelo": "x", ...} -> modelo="x", ...
         wake_word=WakeWordConfig(**datos["wake_word"]),
         llm=LLMConfig(**datos["llm"]),
+        herramientas=HerramientasConfig(**datos["herramientas"]),
         stt=STTConfig(**datos["stt"]),
         vad=VADConfig(**datos["vad"]),
         tts=TTSConfig(**datos["tts"]),

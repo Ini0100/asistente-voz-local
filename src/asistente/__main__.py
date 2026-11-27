@@ -18,6 +18,7 @@ from asistente.comandos import interpretar_comando
 from asistente.config import VADConfig, cargar_config, cargar_personalidad
 from asistente.contexto import saludo
 from asistente.frases import DivisorFrases
+from asistente.herramientas import REGISTRO
 from asistente.locutor import Locutor
 from asistente.oido import Grabadora, Transcriptor
 from asistente.sonidos import reproducir, sonido_activacion, sonido_reposo
@@ -120,9 +121,24 @@ def anunciar(texto: str, locutor: Locutor | None) -> None:
             locutor.callar()  # si el usuario corta el saludo o la despedida
 
 
+def mostrar_herramienta(nombre: str, argumentos: dict) -> None:
+    """Muestra en pantalla qué herramienta ha pedido el modelo (transparencia)."""
+    args = ", ".join(f"{k}={v!r}" for k, v in argumentos.items())
+    print(f"[🔧 {nombre}({args})] ", end="", flush=True)
+
+
 def main() -> None:
     config = cargar_config()
-    cerebro = Cerebro(config.llm, cargar_personalidad(config.nombre))
+    usar_herramientas = config.herramientas.activadas
+    cerebro = Cerebro(
+        config.llm,
+        cargar_personalidad(config.nombre),
+        herramientas=REGISTRO if usar_herramientas else None,
+        ciudad=config.herramientas.ciudad,
+        al_usar_herramienta=mostrar_herramienta,
+    )
+    if usar_herramientas:
+        print(f"Herramientas disponibles: {', '.join(REGISTRO.nombres())}")
 
     print(f"Iniciando {config.nombre} v{__version__} · cargando {config.llm.modelo}...")
     try:

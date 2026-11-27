@@ -9,8 +9,9 @@ from datetime import datetime
 
 import pytest
 
-from asistente.cerebro import Cerebro
+from asistente.cerebro import MAX_RONDAS, PROMPT_ENRUTADOR, Cerebro
 from asistente.config import LLMConfig
+from asistente.herramientas.registro import Parametro, RegistroHerramientas
 
 CONFIG = LLMConfig(
     modelo="falso",
@@ -129,3 +130,137 @@ def test_envia_la_temperatura_configurada():
     # COMPROBAR
     opciones = cliente.llamadas[0]["options"]
     assert opciones["temperature"] == 0.0
+
+
+# ------------------------------------------------------------------ Herramientas
+class ClienteGuion:
+    """Cliente falso que sigue un guion: cada llamada a chat() usa el siguiente paso.
+
+    Cada paso es una lista de trozos. Un trozo puede ser texto ("Hola") o una
+    petición de herramienta (un diccionario con "tool": nombre y "args").
+    """
+
+    def __init__(self, *pasos):
+        self.pasos = list(pasos)
+        self.llamadas = []
+
+    def chat(self, **kwargs):
+        # Guardamos una COPIA de los mensajes: la lista original cambia después
+        self.llamadas.append({**kwargs, "messages": list(kwargs["messages"])})
+        paso = self.pasos.pop(0)
+        for trozo in paso:
+            if isinstance(trozo, str):
+                yield {"message": {"content": trozo}}
+            else:
+                llamada = {"function": {"name": trozo["tool"], "arguments": trozo["args"]}}
+                yield {"message": {"content": "", "tool_calls": [llamada]}}
+
+
+def registro_de_prueba():
+    registro = RegistroHerramientas()
+
+    @registro.herramienta(
+        "Suma dos números.", a=Parametro("integer", "a"), b=Parametro("integer", "b")
+    )
+    def sumar(a: int, b: int) -> str:
+        return str(a + b)
+
+    return registro
+
+
+SUMAR = {"tool": "sumar", "args": {"a": 2, "b": 3}}
+
+
+def test_usa_una_herramienta_y_responde_con_el_resultado():
+    cliente = ClienteGuion(
+        [SUMAR],  # 1ª llamada (enrutador): pide la herramienta
+        ["Ya lo ", "sé"],  # 2ª llamada (enrutador): escribe texto = no pide más
+        ["Son ", "cinco."],  # 3ª llamada (redactor): la respuesta final
+    )
+    avisos = []
+    cerebro = Cerebro(
+        CONFIG,
+        "x",
+        cliente=cliente,
+        herramientas=registro_de_prueba(),
+        al_usar_herramienta=lambda nombre, args: avisos.append((nombre, args)),
+    )
+
+    texto = "".join(cerebro.responder("¿Cuánto es 2 más 3?"))
+
+    assert texto == "Son cinco."  # el texto del enrutador NO llega al usuario
+    assert avisos == [("sumar", {"a": 2, "b": 3})]
+    # El redactor recibe el resultado de la herramienta y NO recibe herramientas
+    redactor = cliente.llamadas[2]
+    assert redactor["messages"][-1] == {"role": "tool", "content": "5", "tool_name": "sumar"}
+    assert redactor["tools"] is None
+    assert [m["role"] for m in cerebro.historial] == ["user", "assistant", "tool", "assistant"]
+
+
+def test_enrutador_sin_personalidad_y_redactor_con_ella():
+    cliente = ClienteGuion(["Hola"], ["¡Buenas!"])  # enrutador: texto; redactor: respuesta
+    cerebro = Cerebro(
+        CONFIG, "Eres un mayordomo.", cliente=cliente, herramientas=registro_de_prueba()
+    )
+
+    assert "".join(cerebro.responder("Hola")) == "¡Buenas!"
+
+    sistema_enrutador = cliente.llamadas[0]["messages"][0]["content"]
+    sistema_redactor = cliente.llamadas[1]["messages"][0]["content"]
+    assert "mayordomo" not in sistema_enrutador
+    assert sistema_enrutador.startswith(PROMPT_ENRUTADOR)
+    assert sistema_redactor.startswith("Eres un mayordomo.")
+    assert cliente.llamadas[0]["tools"]  # el enrutador sí ve las herramientas
+
+
+def test_enrutador_corta_en_cuanto_empieza_a_escribir():
+    """Si el enrutador escribe texto, no esperamos al resto: cortamos el stream."""
+    leidos = []
+
+    class ClienteContador(ClienteGuion):
+        def chat(self, **kwargs):
+            for parte in super().chat(**kwargs):
+                leidos.append(parte)
+                yield parte
+
+    cliente = ClienteContador(["Uno", "dos", "tres", "cuatro"], ["Fin."])
+    cerebro = Cerebro(CONFIG, "x", cliente=cliente, herramientas=registro_de_prueba())
+
+    list(cerebro.responder("Hola"))
+
+    assert len(leidos) == 2  # 1 trozo del enrutador (cortado) + 1 del redactor
+
+
+def test_sin_herramientas_no_se_envian_esquemas():
+    cliente = ClienteFalso()
+    cerebro = Cerebro(CONFIG, "x", cliente=cliente)
+
+    list(cerebro.responder("Hola"))
+
+    assert cliente.llamadas[0]["tools"] is None
+
+
+def test_limita_las_rondas_de_herramientas():
+    """Si el enrutador pide herramientas sin parar, se le corta y se pasa a redactar."""
+    cliente = ClienteGuion([SUMAR], [SUMAR], ["Vale, ya paro."])
+    cerebro = Cerebro(CONFIG, "x", cliente=cliente, herramientas=registro_de_prueba())
+
+    texto = "".join(cerebro.responder("Suma sin parar"))
+
+    assert texto == "Vale, ya paro."
+    assert len(cliente.llamadas) == MAX_RONDAS  # 2 del enrutador + 1 del redactor
+    assert cliente.llamadas[-1]["tools"] is None
+
+
+def test_recorte_no_deja_turnos_a_medias():
+    """Tras recortar, el historial siempre empieza por una pregunta del usuario."""
+    pasos = []
+    for _ in range(3):  # 3 turnos con herramienta = 12 mensajes (máximo: 4)
+        pasos += [[SUMAR], ["no"], ["Cinco."]]
+    cerebro = Cerebro(CONFIG, "x", cliente=ClienteGuion(*pasos), herramientas=registro_de_prueba())
+
+    for i in range(3):
+        list(cerebro.responder(f"pregunta {i}"))
+
+    assert len(cerebro.historial) <= 4
+    assert cerebro.historial[0] == {"role": "user", "content": "pregunta 2"}
