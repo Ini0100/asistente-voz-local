@@ -16,7 +16,7 @@ holográfica de diseño propio, palabra de activación, herramientas y memoria a
 - **Interfaz HUD**: ventana de escritorio con el núcleo animado según su estado, datos del
   sistema, clima, temporizadores y registro de la conversación.
 - **Mapa holográfico**: "Enséñame dónde está Tokio" y el HUD vuela hasta allí sobre un mapa
-  del mundo con estilo propio (globo 3D al alejarse).
+  del mundo con estilo propio: globo 3D al alejarse, relieve del terreno y edificios en 3D.
 
 ## Stack
 
@@ -29,6 +29,8 @@ SQLite + embeddinggemma · pywebview (HTML/CSS/JS) · MapLibre GL JS + OpenFreeM
   (ODbL), servidos por [OpenFreeMap](https://openfreemap.org) (gratuito, sin registro).
 - [MapLibre GL JS](https://maplibre.org) 5.24.1, licencia BSD-3-Clause
   (`src/asistente/hud/web/vendor/maplibre/LICENSE.txt`).
+- Relieve del terreno: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen),
+  conjunto de datos públicos de AWS Open Data (gratuito, sin cuenta).
 - Búsqueda de lugares: [Nominatim](https://nominatim.org) (OpenStreetMap) y
   [Open-Meteo](https://open-meteo.com), ambos gratuitos y sin clave.
 

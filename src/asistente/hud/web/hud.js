@@ -474,7 +474,8 @@ function crearDemo() {
       ev("info", { texto: "Fin del modo conversación" });
     }
   }
-  guion();
+  // Con ?demo=quieta en la URL, la demo no reproduce su guion (útil para probar cosas a mano)
+  if (!location.search.includes("demo=quieta")) guion();
   return {
     listo: async () => ({ nombre: "Asistente", version: "demo", palabra: "Hey Jarvis" }),
     sistema: async () => ({ cpu: 12 + Math.random() * 25, ram: 48 + Math.random() * 6 }),

@@ -17,6 +17,10 @@
 
 const FUENTE_DATOS = "https://tiles.openfreemap.org/planet";
 const FUENTE_LETRAS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
+// RELIEVE: "Terrain Tiles" de AWS Open Data (datos públicos, sin cuenta ni clave).
+// Cada imagen PNG codifica alturas en sus colores (formato "terrarium"):
+//     altura = (rojo * 256 + verde + azul / 256) - 32768   metros
+const FUENTE_RELIEVE = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
 const LETRA = ["Noto Sans Regular"];
 const C = "#3ee8ff"; // el cian del HUD
 const MS_HASTA_OCULTAR = 60_000; // el mapa se retira solo tras 1 minuto sin usarse
@@ -28,11 +32,34 @@ function estiloHolografico() {
   return {
     version: 8,
     projection: { type: "globe" }, // la Tierra como un globo 3D al alejarse
-    sky: { "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 0.8, 5, 0.3, 7, 0] },
+    // El cielo y la niebla del horizonte (se ven al inclinar la cámara), en los tonos
+    // del HUD. Sin esto aparecía una franja gris por encima de la escena.
+    sky: {
+      "sky-color": "#020b14", "horizon-color": "#0a3a4d", "fog-color": "#020b14",
+      "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.6, "fog-ground-blend": 0.5,
+      "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 0.8, 5, 0.3, 7, 0],
+    },
     glyphs: FUENTE_LETRAS,
-    sources: { mundo: { type: "vector", url: FUENTE_DATOS } },
+    sources: {
+      mundo: { type: "vector", url: FUENTE_DATOS },
+      // Dos fuentes con los MISMOS datos de relieve: una deforma el terreno en 3D y
+      // otra dibuja el sombreado. La documentación de MapLibre recomienda separarlas.
+      relieve: { type: "raster-dem", tiles: [FUENTE_RELIEVE], encoding: "terrarium", tileSize: 256,
+                 maxzoom: 15, attribution: "Relieve: Mapzen, AWS Terrain Tiles" },
+      "relieve-sombra": { type: "raster-dem", tiles: [FUENTE_RELIEVE], encoding: "terrarium",
+                          tileSize: 256, maxzoom: 15 },
+    },
+    // El terreno 3D: el mapa se "levanta" según la altura. exaggeration > 1 exagera el
+    // relieve para que se aprecie mejor (1 = altura real).
+    // Medido: con exageración 1,4 el Everest "subía" a 12 km y se salía del encuadre;
+    // con la altura real (1,0) sigue viéndose espectacular y se encuadra bien.
+    terrain: { source: "relieve", exaggeration: 1.0 },
     layers: [
       { id: "fondo", type: "background", paint: { "background-color": "#020b14" } },
+      // Sombreado del relieve: las laderas iluminadas en cian, las sombras en negro
+      { id: "sombreado", type: "hillshade", source: "relieve-sombra",
+        paint: { "hillshade-shadow-color": "#000000", "hillshade-highlight-color": "rgba(62, 232, 255, 0.35)",
+                 "hillshade-accent-color": "#06303f", "hillshade-exaggeration": 0.55 } },
       // Agua: casi negra, para que la tierra "flote"
       { id: "agua", type: "fill", source: "mundo", "source-layer": "water", paint: { "fill-color": "#010509" } },
       // Costas: el contorno del agua dibujado como línea brillante (con un halo desenfocado)
@@ -42,8 +69,20 @@ function estiloHolografico() {
         paint: { "line-color": C, "line-width": crece(0.6, 1.4), "line-opacity": 0.7 } },
       { id: "rios", type: "line", source: "mundo", "source-layer": "waterway", minzoom: 6,
         paint: { "line-color": C, "line-width": 0.6, "line-opacity": 0.25 } },
-      { id: "edificios", type: "fill", source: "mundo", "source-layer": "building", minzoom: 13,
-        paint: { "fill-color": "rgba(62, 232, 255, 0.06)", "fill-outline-color": "rgba(62, 232, 255, 0.35)" } },
+      // Edificios en 3D: "fill-extrusion" levanta cada polígono hasta su altura real
+      // (render_height, en metros, viene en los datos de OpenStreetMap)
+      { id: "edificios-3d", type: "fill-extrusion", source: "mundo", "source-layer": "building", minzoom: 13,
+        filter: ["!=", ["get", "hide_3d"], true],
+        paint: {
+          // Color según la altura: los rascacielos, más brillantes
+          "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 8],
+                                   0, "#08323f", 40, "#127a96", 150, "#3ee8ff"],
+          // Entre zoom 13 y 14 los edificios "crecen" desde el suelo (efecto de aparición)
+          "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"],
+                                    13, 0, 14, ["coalesce", ["get", "render_height"], 8]],
+          "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+          "fill-extrusion-opacity": 0.8,
+        } },
       // Carreteras: secundarias tenues, principales más visibles
       { id: "calles", type: "line", source: "mundo", "source-layer": "transportation", minzoom: 9,
         filter: ["!", ["in", ["get", "class"], ["literal", ["motorway", "trunk", "primary"]]]],
@@ -94,6 +133,10 @@ const mapaHUD = {
       style: estiloHolografico(),
       center: [0, 25],
       zoom: 1.4,
+      maxPitch: 75, // permite inclinar mucho la cámara (botón derecho + arrastrar)
+      // Conserva la imagen dibujada: así las capturas de pantalla del mapa salen bien
+      // (sin esto, a veces se capturaba vacío o un fotograma antiguo)
+      canvasContextAttributes: { preserveDrawingBuffer: true },
       attributionControl: { compact: true }, // los datos de OpenStreetMap exigen citar la fuente
     });
     this.mapa.on("error", (e) => console.warn("Mapa:", e.error?.message));
@@ -133,8 +176,15 @@ const mapaHUD = {
     this.abrir();
     const mapa = this.mapa;
     if (!mapa) return;
+    // Cámara: cuanto más cerca, más inclinada (pitch) para que se aprecie el 3D.
+    // Con un país entero, desde arriba; con un monumento, casi a ras de suelo.
+    const pitch = sitio.zoom >= 13 ? 62 : sitio.zoom >= 9 ? 50 : 0;
+    const bearing = sitio.zoom >= 9 ? -20 : 0; // un ligero giro da más sensación de volumen
     // flyTo: animación de "vuelo" (aleja, se desplaza y acerca, como un dron)
-    mapa.flyTo({ center: [sitio.lon, sitio.lat], zoom: sitio.zoom, speed: 0.9, curve: 1.5, essential: true });
+    const destino = [sitio.lon, sitio.lat];
+    mapa.flyTo({ center: destino, zoom: sitio.zoom, pitch, bearing, speed: 0.9, curve: 1.5, essential: true });
+
+    mapa.once("moveend", () => this.centrarMarcador(destino, 0));
 
     if (!this.marcador) {
       const elemento = document.createElement("div");
@@ -147,8 +197,36 @@ const mapaHUD = {
     document.querySelector("#mapa-lugar").textContent = sitio.lugar.toUpperCase();
     document.querySelector("#mapa-detalle").textContent =
       `${sitio.detalle ? sitio.detalle + " · " : ""}${Math.abs(sitio.lat).toFixed(2)}° ${ns}  ${Math.abs(sitio.lon).toFixed(2)}° ${eo}`;
+    this.programarCierre();
+  },
 
-    // Se retira solo pasado un rato (salvo que el usuario lo haya abierto a mano)
+  /**
+   * Con relieve 3D, el lugar puede quedar descentrado: la cumbre del Everest "sube"
+   * 8 800 m y, con la cámara inclinada, aparecía pegada al borde superior.
+   * Medido en el HUD real: ajustar la altura de la cámara NO lo arreglaba. Lo que sí
+   * funciona: mirar dónde ha quedado el marcador EN PANTALLA y desplazar el mapa
+   * exactamente esa distancia (panBy). No depende de cálculos internos del 3D.
+   */
+  centrarMarcador(destino, intento) {
+    const mapa = this.mapa;
+    if (intento > 12) return; // nunca insistir para siempre
+    // Primero, esperar a que haya llegado el relieve del destino (si no, la posición cambiaría)
+    if (mapa.queryTerrainElevation(destino) == null) {
+      setTimeout(() => this.centrarMarcador(destino, intento + 1), 300);
+      return;
+    }
+    const caja = mapa.getContainer().getBoundingClientRect();
+    const punto = this.marcador.getElement().getBoundingClientRect();
+    const dx = punto.left + punto.width / 2 - (caja.left + caja.width / 2);
+    const dy = punto.top + punto.height / 2 - (caja.top + caja.height / 2);
+    if (Math.hypot(dx, dy) < 30) return; // ya está centrado (con 30 px de margen)
+    // panBy lleva al centro el punto que ahora está a (dx, dy) del centro: el marcador
+    mapa.panBy([dx, dy], { duration: 700 });
+    mapa.once("moveend", () => this.centrarMarcador(destino, intento + 4)); // y comprobamos
+  },
+
+  /** Se retira solo pasado un rato (salvo que el usuario lo haya abierto a mano). */
+  programarCierre() {
     clearTimeout(this.temporizador);
     this.temporizador = setTimeout(() => { if (!this.fijado) this.cerrar(); }, MS_HASTA_OCULTAR);
   },
