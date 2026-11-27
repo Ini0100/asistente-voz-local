@@ -32,12 +32,37 @@ def saludo(momento: datetime) -> str:
     return "Buenas noches"  # de 21:00 a 5:59
 
 
-def contexto_actual(momento: datetime, ciudad: str | None = None) -> str:
-    """Bloque de texto que se añade al prompt de sistema en cada petición."""
+def contexto_actual(
+    momento: datetime,
+    ciudad: str | None = None,
+    recuerdos: list[str] | None = None,
+    acciones: list[str] | None = None,
+) -> str:
+    """Bloque de texto que se añade al prompt de sistema en cada petición.
+
+    `acciones`: None si no hay herramientas; [] si las hay pero no se ha usado
+    ninguna en este turno; o los nombres de las usadas.
+    """
     lineas = [
         "Información actual (fiable, úsala si la necesitas):",
         f"- Fecha y hora local: {describir_momento(momento)}",
     ]
     if ciudad:
         lineas.append(f"- El usuario está en {ciudad} (úsala si no menciona otro lugar)")
+    if acciones is not None:
+        # Un HECHO concreto sobre este turno funciona mejor que una regla general
+        # (medido: una regla "no finjas acciones" empeoraba de 7/12 a 12/12
+        # respuestas que fingían; este hecho lo bajó a 4/12).
+        if acciones:
+            lineas.append(f"- Acciones ejecutadas en este turno: {', '.join(acciones)}.")
+        else:
+            lineas.append(
+                "- Acciones ejecutadas en este turno: NINGUNA. No has guardado, borrado, "
+                "abierto ni programado nada; si te lo piden, dile que no lo has podido hacer."
+            )
+    if recuerdos:
+        # Esto es RAG: los recuerdos que la búsqueda considera relacionados con la
+        # pregunta. "Solo si vienen al caso": la búsqueda no es perfecta.
+        lineas.append("\nCosas que recuerdas del usuario (menciónalas solo si vienen al caso):")
+        lineas.extend(f"- {recuerdo}" for recuerdo in recuerdos)
     return "\n".join(lineas)

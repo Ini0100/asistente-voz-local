@@ -39,6 +39,17 @@ paint = "mspaint.exe"
 vlc = "vlc.exe"
 youtube = "https://www.youtube.com"
 github = "https://github.com"
+# Nombre con espacios -> entre comillas. Ruta con \ -> comillas SIMPLES ('literal':
+# las barras no se interpretan). Un acceso directo .lnk sirve igual que un .exe.
+"league of legends" = 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Riot Games\League of Legends.lnk'
+
+[memoria]
+# Memoria a largo plazo: recuerdos guardados en tu disco (data/ no se sube a GitHub)
+activada = true
+ruta = "data/memoria.db"                # relativa a la carpeta del proyecto
+modelo_embeddings = "embeddinggemma"    # modelo de Ollama que convierte texto en vectores
+max_recuerdos = 3                       # cuántos recuerdos relevantes se dan al modelo por pregunta
+umbral = 0.2                            # similitud mínima (0-1) para considerar un recuerdo relevante
 
 [stt]
 # STT = Speech To Text (voz -> texto), con faster-whisper

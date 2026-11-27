@@ -21,6 +21,8 @@ from dataclasses import replace
 from asistente.cerebro import Cerebro
 from asistente.config import cargar_config
 from asistente.herramientas import REGISTRO, configurar_herramientas
+from asistente.herramientas.recuerdos import configurar_recuerdos
+from asistente.memoria import Embebedor, Memoria
 
 # (pregunta, herramienta esperada o None si no debe usar ninguna)
 CASOS: list[tuple[str, str | None]] = [
@@ -48,6 +50,13 @@ CASOS: list[tuple[str, str | None]] = [
     ("¿Cuál es el avión más rápido de la historia?", "buscar_wikipedia"),
     ("¿En qué año se construyó la Torre Eiffel?", "buscar_wikipedia"),
     ("¿Quién fue Nikola Tesla?", "buscar_wikipedia"),
+    # --- Memoria
+    ("Recuerda que mi color favorito es el azul", "recordar_dato"),
+    ("Apunta que mi perro se llama Toby", "recordar_dato"),
+    ("¿Qué sabes de mí?", "consultar_memoria"),
+    ("¿Qué recuerdas sobre mí?", "consultar_memoria"),
+    ("Olvida lo de la alergia", "olvidar_dato"),
+    ("Borra de tu memoria lo de mi perro", "olvidar_dato"),
     # --- NO deben usar herramientas
     ("Hola, ¿qué tal estás?", None),
     ("Cuéntame un chiste", None),
@@ -66,6 +75,9 @@ def main() -> None:
     config = cargar_config()
     llm = replace(config.llm, modelo=opciones.modelo) if opciones.modelo else config.llm
     configurar_herramientas(config.herramientas)
+    # Memoria temporal en RAM: solo hace falta para registrar sus herramientas
+    embebedor = Embebedor(config.memoria.modelo_embeddings)
+    configurar_recuerdos(REGISTRO, Memoria(":memory:", embebedor.documentos, embebedor.consulta))
     cerebro = Cerebro(llm, "", herramientas=REGISTRO, ciudad=config.herramientas.ciudad)
     cerebro.precalentar()
 

@@ -10,6 +10,7 @@ Cómo funciona una conversación con un LLM:
     El modelo lee todo y genera el siguiente mensaje de "assistant".
 """
 
+import re
 from collections.abc import Callable, Iterator
 from datetime import datetime
 from typing import Any
@@ -19,6 +20,7 @@ import ollama
 from asistente.config import LLMConfig
 from asistente.contexto import contexto_actual
 from asistente.herramientas.registro import RegistroHerramientas
+from asistente.memoria import Memoria
 
 # Rondas máximas de herramientas por pregunta. Evita bucles infinitos si el
 # modelo se empeña en pedir herramientas una y otra vez.
@@ -33,6 +35,15 @@ PROMPT_ENRUTADOR = (
     "puede dar, llama a la herramienta. Si no, responde normalmente."
 )
 TEMPERATURA_ENRUTADOR = 0.2  # decidir debe ser predecible, no creativo
+
+# Última defensa contra "acciones fingidas": si no se ha ejecutado ninguna
+# herramienta y la respuesta afirma haber hecho algo, se añade esta corrección.
+AFIRMA_ACCION = re.compile(
+    r"\bhe (olvidado|borrado|eliminado|abierto|puesto|programado|guardado|anotado|"
+    r"apuntado|subido|bajado|silenciado|cancelado|ajustado)\b",
+    re.IGNORECASE,
+)
+CORRECCION = " Corrección: en realidad no he podido realizar esa acción. ¿Puedes repetírmelo?"
 
 AvisoHerramienta = Callable[[str, dict], None]
 
@@ -49,6 +60,10 @@ class Cerebro:
         herramientas: RegistroHerramientas | None = None,
         ciudad: str | None = None,
         al_usar_herramienta: AvisoHerramienta | None = None,
+        memoria: Memoria | None = None,
+        max_recuerdos: int = 3,
+        umbral_recuerdos: float = 0.2,
+        al_usar_recuerdos: Callable[[list[str]], None] | None = None,
     ):
         self.config = config
         self.prompt_sistema = prompt_sistema
@@ -63,6 +78,12 @@ class Cerebro:
         # Función opcional a la que avisamos cuando se usa una herramienta
         # (main la usa para mostrar "🔧 obtener_tiempo(...)" en pantalla)
         self.al_usar_herramienta = al_usar_herramienta
+        self.memoria = memoria
+        self.max_recuerdos = max_recuerdos
+        self.umbral_recuerdos = umbral_recuerdos
+        self.al_usar_recuerdos = al_usar_recuerdos
+        self._recuerdos: list[str] = []  # los relevantes para la pregunta actual
+        self._acciones: list[str] | None = None  # herramientas usadas en el turno actual
         self.historial: list[dict[str, Any]] = []
 
     def responder(self, texto: str) -> Iterator[str]:
@@ -80,12 +101,16 @@ class Cerebro:
         """
         inicio_turno = len(self.historial)
         self.historial.append({"role": "user", "content": texto})
+        # RAG: buscamos UNA vez por pregunta los recuerdos relacionados con ella
+        self._recuerdos = self._buscar_recuerdos(texto)
+        # Herramientas ejecutadas en ESTE turno (None = el asistente no tiene herramientas)
+        self._acciones = [] if self.herramientas is not None else None
 
         try:
             # ---- 1. Enrutador: ejecutar las herramientas que hagan falta
             if self.herramientas is not None:
                 for _ in range(MAX_RONDAS - 1):
-                    llamadas = self._decidir_herramientas()
+                    llamadas = self._decidir_herramientas(inicio_turno)
                     if not llamadas:
                         break
                     self.historial.append(
@@ -93,6 +118,7 @@ class Cerebro:
                     )
                     for llamada in llamadas:
                         self.historial.append(self._ejecutar(llamada["function"]))
+                        self._acciones.append(llamada["function"]["name"])
 
             # ---- 2. Redactor: la respuesta final, con personalidad y en streaming
             trozos: list[str] = []
@@ -110,6 +136,11 @@ class Cerebro:
                 if trozo:
                     trozos.append(trozo)
                     yield trozo
+
+            # ---- 3. Verificación en el código (no depende del modelo)
+            if self._acciones == [] and AFIRMA_ACCION.search("".join(trozos)):
+                trozos.append(CORRECCION)
+                yield CORRECCION
             self.historial.append({"role": "assistant", "content": "".join(trozos)})
         except BaseException:
             # Si algo falla (o el usuario interrumpe con Ctrl+C), borramos TODO lo
@@ -145,11 +176,28 @@ class Cerebro:
         guardado = self.historial
         self.historial = [{"role": "user", "content": texto}]
         try:
-            return self._decidir_herramientas()
+            return self._decidir_herramientas(inicio_turno=0)
         finally:
             self.historial = guardado  # finally: se restaura pase lo que pase
 
-    def _decidir_herramientas(self) -> list[dict]:
+    def _ventana_enrutador(self, inicio_turno: int) -> list[dict[str, Any]]:
+        """Lo que ve el enrutador: el último intercambio anterior + el turno actual.
+
+        Medido (16 preguntas de seguimiento y de memoria):
+            historial completo:     12/16  ("¿qué sabes de mí?" -> responde sin herramienta)
+            último intercambio:     16/16
+            sin historial:           8/16  ("¿y mañana?" -> no sabe de qué se hablaba)
+        """
+        anteriores = [
+            m
+            for m in self.historial[:inicio_turno]
+            if m["role"] in ("user", "assistant") and m.get("content")  # sin peticiones ni "tool"
+        ]
+        # El turno actual va entero: la pregunta y, si ya ha usado alguna herramienta,
+        # sus resultados (para que pueda encadenar otra si hace falta)
+        return anteriores[-2:] + self.historial[inicio_turno:]
+
+    def _decidir_herramientas(self, inicio_turno: int) -> list[dict]:
         """Pregunta al modelo (sin personalidad) si necesita herramientas.
 
         Truco de velocidad: las peticiones de herramienta llegan en el PRIMER
@@ -158,7 +206,7 @@ class Cerebro:
         """
         mensajes = [
             {"role": "system", "content": f"{PROMPT_ENRUTADOR}\n\n{self._contexto()}"},
-            *self.historial,
+            *self._ventana_enrutador(inicio_turno),
         ]
         respuesta = self.cliente.chat(
             model=self.config.modelo,
@@ -203,11 +251,37 @@ class Cerebro:
         El prompt de sistema se reconstruye en CADA petición para que la hora
         esté siempre actualizada.
         """
-        sistema = f"{self.prompt_sistema}\n\n{self._contexto()}"
+        # Solo el REDACTOR recibe los recuerdos: el enrutador sigue con su prompt
+        # mínimo (medido en la Fase 6: añadirle cosas empeora sus decisiones).
+        contexto = contexto_actual(
+            self.reloj(),
+            ciudad=self.ciudad,
+            recuerdos=self._recuerdos,
+            acciones=self._acciones,
+        )
+        sistema = f"{self.prompt_sistema}\n\n{contexto}"
         return [{"role": "system", "content": sistema}, *self.historial]
 
     def _contexto(self) -> str:
         return contexto_actual(self.reloj(), ciudad=self.ciudad)
+
+    def _buscar_recuerdos(self, texto: str) -> list[str]:
+        """Los recuerdos relevantes para esta pregunta ([] si no hay memoria o falla)."""
+        if self.memoria is None:
+            return []
+        try:
+            resultados = self.memoria.buscar(
+                texto, maximo=self.max_recuerdos, umbral=self.umbral_recuerdos
+            )
+        except Exception as error:
+            # Si falla la memoria (p. ej. el modelo de embeddings), el asistente
+            # sigue funcionando sin recuerdos en lugar de romperse.
+            print(f"\n[Aviso] No he podido consultar la memoria: {error}")
+            return []
+        recuerdos = [r.recuerdo.texto for r in resultados]
+        if recuerdos and self.al_usar_recuerdos:
+            self.al_usar_recuerdos(recuerdos)
+        return recuerdos
 
     def _recortar_historial(self) -> None:
         """Borra los mensajes más antiguos si superamos el máximo.

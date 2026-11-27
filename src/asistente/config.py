@@ -48,6 +48,22 @@ class HerramientasConfig:
 
 
 @dataclass(frozen=True)
+class MemoriaConfig:
+    """Configuración de la memoria a largo plazo."""
+
+    activada: bool
+    ruta: str
+    modelo_embeddings: str
+    max_recuerdos: int
+    umbral: float
+
+    @property
+    def ruta_absoluta(self) -> Path:
+        """La ruta del archivo, resuelta desde la carpeta del proyecto."""
+        return RAIZ_PROYECTO / self.ruta
+
+
+@dataclass(frozen=True)
 class STTConfig:
     """Configuración del reconocimiento de voz (los "oídos")."""
 
@@ -90,6 +106,7 @@ class Config:
     wake_word: WakeWordConfig
     llm: LLMConfig  # una dataclass dentro de otra: agrupa lo relacionado
     herramientas: HerramientasConfig
+    memoria: MemoriaConfig
     stt: STTConfig
     vad: VADConfig
     tts: TTSConfig
@@ -107,6 +124,7 @@ def cargar_config(ruta: Path = RUTA_CONFIG) -> Config:
         wake_word=WakeWordConfig(**datos["wake_word"]),
         llm=LLMConfig(**datos["llm"]),
         herramientas=HerramientasConfig(**datos["herramientas"]),
+        memoria=MemoriaConfig(**datos["memoria"]),
         stt=STTConfig(**datos["stt"]),
         vad=VADConfig(**datos["vad"]),
         tts=TTSConfig(**datos["tts"]),

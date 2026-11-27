@@ -41,6 +41,17 @@ def test_saludo_segun_la_hora(hora, esperado):
     assert saludo(datetime(2026, 11, 25, hora, 30)) == esperado
 
 
+def test_contexto_con_recuerdos():
+    texto = contexto_actual(datetime(2026, 11, 25, 17, 42), recuerdos=["Le gusta el té"])
+
+    assert "Cosas que recuerdas del usuario" in texto
+    assert "- Le gusta el té" in texto
+
+
+def test_contexto_sin_recuerdos_no_menciona_la_memoria():
+    assert "recuerdas" not in contexto_actual(datetime(2026, 11, 25, 17, 42), recuerdos=[])
+
+
 def test_contexto_incluye_la_fecha():
     texto = contexto_actual(datetime(2026, 11, 25, 17, 42))
 

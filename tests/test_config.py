@@ -9,6 +9,7 @@ from asistente.config import (
     Config,
     HerramientasConfig,
     LLMConfig,
+    MemoriaConfig,
     STTConfig,
     TTSConfig,
     VADConfig,
@@ -38,6 +39,13 @@ mantener_cargado = "5m"
 [herramientas]
 activadas = true
 ciudad = "Sevilla"
+
+[memoria]
+activada = false
+ruta = "data/prueba.db"
+modelo_embeddings = "falso"
+max_recuerdos = 5
+umbral = 0.4
 
 [stt]
 modelo = "tiny"
@@ -88,6 +96,13 @@ def test_carga_config_personalizada(tmp_path: Path):
             mantener_cargado="5m",
         ),
         herramientas=HerramientasConfig(activadas=True, ciudad="Sevilla"),
+        memoria=MemoriaConfig(
+            activada=False,
+            ruta="data/prueba.db",
+            modelo_embeddings="falso",
+            max_recuerdos=5,
+            umbral=0.4,
+        ),
         stt=STTConfig(modelo="tiny", dispositivo="cpu", tipo_computo="int8", microfono=3),
         vad=VADConfig(umbral=0.6, silencio_fin_ms=500, espera_max_s=3.0, duracion_max_s=10.0),
         tts=TTSConfig(activada=False, voz="voz-falsa", velocidad=1.1, volumen=0.5),

@@ -6,10 +6,11 @@ no la calidad del modelo.
 """
 
 from datetime import datetime
+from types import SimpleNamespace
 
 import pytest
 
-from asistente.cerebro import MAX_RONDAS, PROMPT_ENRUTADOR, Cerebro
+from asistente.cerebro import CORRECCION, MAX_RONDAS, PROMPT_ENRUTADOR, Cerebro
 from asistente.config import LLMConfig
 from asistente.herramientas.registro import Parametro, RegistroHerramientas
 
@@ -132,6 +133,69 @@ def test_envia_la_temperatura_configurada():
     assert opciones["temperature"] == 0.0
 
 
+# ------------------------------------------------------------------ Memoria (RAG)
+class MemoriaFalsa:
+    """Imita a Memoria.buscar(): devuelve siempre los mismos recuerdos."""
+
+    def __init__(self, textos=(), error=None):
+        self.textos = textos
+        self.error = error
+        self.busquedas = []
+
+    def buscar(self, consulta, maximo, umbral):
+        self.busquedas.append((consulta, maximo, umbral))
+        if self.error:
+            raise self.error
+        return [
+            SimpleNamespace(recuerdo=SimpleNamespace(texto=t), similitud=0.5) for t in self.textos
+        ]
+
+
+def test_los_recuerdos_llegan_al_redactor():
+    cliente = ClienteFalso()
+    memoria = MemoriaFalsa(["El usuario es alérgico a los frutos secos"])
+    avisos = []
+    cerebro = Cerebro(
+        CONFIG,
+        "x",
+        cliente=cliente,
+        memoria=memoria,
+        max_recuerdos=2,
+        umbral_recuerdos=0.3,
+        al_usar_recuerdos=avisos.append,
+    )
+
+    list(cerebro.responder("¿Qué ceno?"))
+
+    sistema = cliente.llamadas[0]["messages"][0]["content"]
+    assert "- El usuario es alérgico a los frutos secos" in sistema
+    assert memoria.busquedas == [("¿Qué ceno?", 2, 0.3)]
+    assert avisos == [["El usuario es alérgico a los frutos secos"]]
+
+
+def test_el_enrutador_no_recibe_recuerdos():
+    cliente = ClienteGuion(["texto"], ["Respuesta."])
+    cerebro = Cerebro(
+        CONFIG,
+        "x",
+        cliente=cliente,
+        herramientas=registro_de_prueba(),
+        memoria=MemoriaFalsa(["Un recuerdo secreto"]),
+    )
+
+    list(cerebro.responder("Hola"))
+
+    assert "Un recuerdo secreto" not in cliente.llamadas[0]["messages"][0]["content"]
+    assert "Un recuerdo secreto" in cliente.llamadas[1]["messages"][0]["content"]
+
+
+def test_si_falla_la_memoria_responde_igualmente():
+    cliente = ClienteFalso()
+    cerebro = Cerebro(CONFIG, "x", cliente=cliente, memoria=MemoriaFalsa(error=OSError("roto")))
+
+    assert "".join(cerebro.responder("Hola")) == "Hola, señor."
+
+
 # ------------------------------------------------------------------ Herramientas
 class ClienteGuion:
     """Cliente falso que sigue un guion: cada llamada a chat() usa el siguiente paso.
@@ -229,6 +293,42 @@ def test_enrutador_corta_en_cuanto_empieza_a_escribir():
     list(cerebro.responder("Hola"))
 
     assert len(leidos) == 2  # 1 trozo del enrutador (cortado) + 1 del redactor
+
+
+def test_corrige_acciones_fingidas():
+    """Sin herramientas ejecutadas, "he abierto..." se corrige en el código."""
+    cliente = ClienteGuion(["texto"], ["Por supuesto, he abierto la calculadora."])
+    cerebro = Cerebro(CONFIG, "x", cliente=cliente, herramientas=registro_de_prueba())
+
+    texto = "".join(cerebro.responder("Abre la calculadora"))
+
+    assert texto.endswith(CORRECCION)
+    sistema_redactor = cliente.llamadas[1]["messages"][0]["content"]
+    assert "Acciones ejecutadas en este turno: NINGUNA" in sistema_redactor
+
+
+def test_no_corrige_si_la_accion_se_hizo_de_verdad():
+    cliente = ClienteGuion([SUMAR], ["no"], ["He anotado el resultado: cinco."])
+    cerebro = Cerebro(CONFIG, "x", cliente=cliente, herramientas=registro_de_prueba())
+
+    texto = "".join(cerebro.responder("Suma y apúntalo"))
+
+    assert CORRECCION not in texto
+    assert (
+        "Acciones ejecutadas en este turno: sumar." in cliente.llamadas[2]["messages"][0]["content"]
+    )
+
+
+def test_enrutador_ve_solo_el_ultimo_intercambio():
+    pasos = [["a"], ["Uno."], ["b"], ["Dos."], ["c"], ["Tres."]]
+    cliente = ClienteGuion(*pasos)
+    cerebro = Cerebro(CONFIG, "x", cliente=cliente, herramientas=registro_de_prueba())
+
+    for pregunta in ["primera", "segunda", "tercera"]:
+        list(cerebro.responder(pregunta))
+
+    enrutador_tercera = cliente.llamadas[4]["messages"][1:]  # sin el mensaje de sistema
+    assert [m["content"] for m in enrutador_tercera] == ["segunda", "Dos.", "tercera"]
 
 
 def test_sin_herramientas_no_se_envian_esquemas():

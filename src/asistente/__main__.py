@@ -14,12 +14,14 @@ import ollama
 from asistente import __version__
 from asistente.activacion import DetectorPalabra
 from asistente.cerebro import Cerebro
-from asistente.comandos import interpretar_comando
+from asistente.comandos import Comando, interpretar_comando
 from asistente.config import VADConfig, cargar_config, cargar_personalidad
 from asistente.contexto import saludo
 from asistente.frases import DivisorFrases
 from asistente.herramientas import REGISTRO, TEMPORIZADORES, configurar_herramientas
+from asistente.herramientas.recuerdos import configurar_recuerdos
 from asistente.locutor import Locutor
+from asistente.memoria import Embebedor, Memoria
 from asistente.oido import Grabadora, Transcriptor
 from asistente.sonidos import reproducir, sonido_activacion, sonido_reposo
 from asistente.vad import DetectorVoz
@@ -30,6 +32,7 @@ AYUDA = (
     "Los comandos se pueden escribir (con o sin /) o decir en voz alta.\n"
     "Comandos: /reposo (esperar la palabra de activación) · /conversacion (hablar sin pulsar)\n"
     "          /reset (olvidar conversación) · /historial (ver nº de mensajes)\n"
+    "          /memoria (ver recuerdos) · /olvidar <nº | todo> (borrar recuerdos)\n"
     "          /voz (activar/desactivar voz) · /salir (terminar)"
 )
 
@@ -127,16 +130,68 @@ def mostrar_herramienta(nombre: str, argumentos: dict) -> None:
     print(f"[🔧 {nombre}({args})] ", end="", flush=True)
 
 
+def mostrar_recuerdos(recuerdos: list[str]) -> None:
+    """Muestra cuántos recuerdos se han usado para la pregunta (transparencia)."""
+    print(f"[🧠 {len(recuerdos)} recuerdo{'s' if len(recuerdos) > 1 else ''}] ", end="")
+
+
+def mostrar_memoria(memoria: Memoria | None) -> None:
+    if memoria is None:
+        print("(La memoria está desactivada en settings.toml)")
+        return
+    recuerdos = memoria.listar()
+    if not recuerdos:
+        print("(La memoria está vacía)")
+        return
+    print(f"Recuerdos guardados ({len(recuerdos)}):")
+    for r in recuerdos:
+        print(f"  [{r.id}] {r.texto}   ({r.creado:%d/%m/%Y})")
+    print("Para borrar uno: /olvidar <número> · Para borrarlos todos: /olvidar todo")
+
+
+def olvidar(memoria: Memoria | None, argumento: str, desde_teclado: bool) -> None:
+    """El comando /olvidar: borra un recuerdo por su número, o todos."""
+    if memoria is None:
+        print("(La memoria está desactivada en settings.toml)")
+        return
+    if argumento == "todo":
+        # Borrar TODO no se puede deshacer: pedimos confirmación. Por voz no
+        # se permite (un error de transcripción no debe poder borrarlo todo).
+        if not desde_teclado:
+            print("(Por seguridad, «olvidar todo» solo se puede hacer escribiéndolo)")
+            return
+        if input("¿Seguro que quieres borrar TODOS los recuerdos? (s/n): ").strip().lower() != "s":
+            print("(Cancelado)")
+            return
+        print(f"(Borrados {memoria.borrar_todo()} recuerdos)")
+    elif argumento.isdigit():  # isdigit: ¿son todo cifras?
+        borrado = memoria.borrar(int(argumento))
+        print(f"(Recuerdo {argumento} borrado)" if borrado else f"(No existe el {argumento})")
+    else:
+        print("(Uso: /olvidar <número> o /olvidar todo. Mira los números con /memoria)")
+
+
 def main() -> None:
     config = cargar_config()
     usar_herramientas = config.herramientas.activadas
     configurar_herramientas(config.herramientas)
+
+    memoria: Memoria | None = None
+    if config.memoria.activada:
+        embebedor = Embebedor(config.memoria.modelo_embeddings)
+        memoria = Memoria(config.memoria.ruta_absoluta, embebedor.documentos, embebedor.consulta)
+        configurar_recuerdos(REGISTRO, memoria)
+
     cerebro = Cerebro(
         config.llm,
         cargar_personalidad(config.nombre),
         herramientas=REGISTRO if usar_herramientas else None,
         ciudad=config.herramientas.ciudad,
         al_usar_herramienta=mostrar_herramienta,
+        memoria=memoria,
+        max_recuerdos=config.memoria.max_recuerdos,
+        umbral_recuerdos=config.memoria.umbral,
+        al_usar_recuerdos=mostrar_recuerdos,
     )
     if usar_herramientas:
         print(f"Herramientas disponibles: {', '.join(REGISTRO.nombres())}")
@@ -144,6 +199,9 @@ def main() -> None:
     print(f"Iniciando {config.nombre} v{__version__} · cargando {config.llm.modelo}...")
     try:
         cerebro.precalentar()
+        if memoria is not None:
+            print(f"Cargando memoria ({len(memoria.listar())} recuerdos)...")
+            memoria.buscar("hola")  # la primera búsqueda carga el modelo de embeddings
     except ConnectionError:
         print("[Error] No puedo conectar con Ollama. Ábrelo y vuelve a intentarlo.")
         return
@@ -219,6 +277,7 @@ def main() -> None:
             modo, modo_base = Modo.CONVERSACION, Modo.REPOSO
             continue
 
+        desde_teclado = False  # ¿lo ha escrito (True) o lo ha dicho (False)?
         if modo is Modo.CONVERSACION:
             print()
             texto = oir()
@@ -235,6 +294,7 @@ def main() -> None:
                 texto = input("\nTú: ").strip()
             except (EOFError, KeyboardInterrupt):  # Ctrl+Z / Ctrl+C
                 break
+            desde_teclado = bool(texto)
             if not texto:  # Enter sin texto -> escuchar una frase
                 texto = oir()
                 if not texto:
@@ -242,33 +302,41 @@ def main() -> None:
 
         # ------------------------------------------------ 2. Comando o pregunta
         # match compara el valor con cada "case" y ejecuta el primero que encaja.
+        # Comando(nombre="olvidar", argumento=arg) "encaja" con cualquier Comando
+        # cuyo nombre sea "olvidar", y de paso guarda su argumento en `arg`.
         # case None: no era un comando -> se lo enviamos al LLM.
         match interpretar_comando(texto):
-            case "salir":
+            case Comando(nombre="salir"):
                 break
-            case "reposo":
+            case Comando(nombre="reposo"):
                 modo = modo_base = Modo.REPOSO
                 avisado_reposo = False
-            case "conversacion":
+            case Comando(nombre="conversacion"):
                 modo, modo_base = Modo.CONVERSACION, Modo.TECLADO
                 print(
                     "(Modo conversación: te escucho sin pulsar nada. Para salir, quédate "
                     f"callado {config.vad.espera_max_s:.0f} s, pulsa Ctrl+C o di «salir»)"
                 )
-            case "reset":
+            case Comando(nombre="reset"):
                 cerebro.reiniciar()
                 print("(Conversación olvidada)")
-            case "historial":
-                print(f"(Recuerdo {len(cerebro.historial)} mensajes)")
-            case "voz":
+            case Comando(nombre="historial"):
+                print(f"(Recuerdo {len(cerebro.historial)} mensajes de esta conversación)")
+            case Comando(nombre="voz"):
                 voz_activada = not voz_activada  # not invierte: True <-> False
                 print(f"(Voz {'activada' if voz_activada else 'desactivada'})")
+            case Comando(nombre="memoria"):
+                mostrar_memoria(memoria)
+            case Comando(nombre="olvidar", argumento=arg):
+                olvidar(memoria, arg, desde_teclado)
             case None:
                 responder(cerebro, texto, config.nombre, locutor_activo())
 
     print()
     anunciar(f"{config.nombre} desconectado. Hasta pronto.", locutor_activo())
     locutor.cerrar()
+    if memoria is not None:
+        memoria.cerrar()
 
 
 # Este bloque solo se ejecuta si lanzas el archivo directamente,
