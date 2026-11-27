@@ -89,15 +89,23 @@ class RegistroHerramientas:
         """
 
         def decorador(funcion: Callable[..., str]) -> Callable[..., str]:
-            self._herramientas[funcion.__name__] = Herramienta(
-                nombre=funcion.__name__,
-                descripcion=descripcion,
-                parametros=parametros,
-                funcion=funcion,
-            )
+            self.registrar(funcion.__name__, descripcion, funcion, **parametros)
             return funcion  # devolvemos la función intacta: se puede seguir usando
 
         return decorador
+
+    def registrar(
+        self, nombre: str, descripcion: str, funcion: Callable[..., str], **parametros: Parametro
+    ) -> None:
+        """Registra una herramienta sin decorador.
+
+        Útil cuando la herramienta depende de la configuración y no se puede
+        definir al importar el módulo (p. ej. la lista de aplicaciones permitidas).
+        Si ya existía una con ese nombre, se sustituye.
+        """
+        self._herramientas[nombre] = Herramienta(
+            nombre=nombre, descripcion=descripcion, parametros=parametros, funcion=funcion
+        )
 
     def esquemas(self) -> list[dict]:
         """Las descripciones de todas las herramientas, para enviárselas al modelo."""

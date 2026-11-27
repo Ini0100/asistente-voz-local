@@ -22,6 +22,7 @@ dependencies = [
     "piper-tts>=1.3",         # texto -> voz, rápido y en local
     "openwakeword>=0.6",      # palabra de activación ("Hey Jarvis")
     "requests>=2.31",         # peticiones HTTP a APIs web (tiempo, Wikipedia...)
+    "pycaw>=20240316",        # control del volumen de Windows
 ]
 
 [project.optional-dependencies]

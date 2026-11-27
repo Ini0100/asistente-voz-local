@@ -18,7 +18,7 @@ from asistente.comandos import interpretar_comando
 from asistente.config import VADConfig, cargar_config, cargar_personalidad
 from asistente.contexto import saludo
 from asistente.frases import DivisorFrases
-from asistente.herramientas import REGISTRO
+from asistente.herramientas import REGISTRO, TEMPORIZADORES, configurar_herramientas
 from asistente.locutor import Locutor
 from asistente.oido import Grabadora, Transcriptor
 from asistente.sonidos import reproducir, sonido_activacion, sonido_reposo
@@ -130,6 +130,7 @@ def mostrar_herramienta(nombre: str, argumentos: dict) -> None:
 def main() -> None:
     config = cargar_config()
     usar_herramientas = config.herramientas.activadas
+    configurar_herramientas(config.herramientas)
     cerebro = Cerebro(
         config.llm,
         cargar_personalidad(config.nombre),
@@ -173,6 +174,21 @@ def main() -> None:
     def locutor_activo() -> Locutor | None:
         """El locutor si la voz está activada; None si no."""
         return locutor if voz_activada else None
+
+    def avisar_temporizador(aviso: str) -> None:
+        """Se ejecuta en el HILO del temporizador cuando suena.
+
+        Con voz, lo metemos en la cola del Locutor (es seguro entre hilos y,
+        si estaba hablando, espera su turno en vez de cortarle). Sin voz,
+        un pitido para llamar la atención.
+        """
+        print(f"\n⏰ {aviso}")
+        if voz_activada:
+            locutor.decir(aviso)
+        else:
+            reproducir(sonido_activacion())
+
+    TEMPORIZADORES.al_sonar = avisar_temporizador
 
     print(AYUDA)
     anunciar(f"{saludo(datetime.now())}. {config.nombre} en línea.", locutor_activo())

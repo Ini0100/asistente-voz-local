@@ -52,6 +52,34 @@ def test_ciudad_inexistente(monkeypatch):
     assert "No he encontrado" in REGISTRO.ejecutar("obtener_tiempo", {"ciudad": "Xyzzy"})
 
 
+def test_sin_ciudad_usa_la_configurada(monkeypatch):
+    ciudades = []
+
+    def falso(url, parametros):
+        if url == tiempo.URL_GEOCODIFICACION:
+            ciudades.append(parametros["name"])
+            return GEO_MADRID
+        return PREVISION
+
+    monkeypatch.setattr(tiempo, "_pedir_json", falso)
+    monkeypatch.setattr(tiempo, "_ciudad_por_defecto", "Zaragoza")
+
+    REGISTRO.ejecutar("obtener_tiempo", {})
+
+    assert ciudades == ["Zaragoza"]
+
+
+def test_configurar_pone_la_ciudad_en_la_descripcion(monkeypatch):
+    monkeypatch.setattr(tiempo, "_ciudad_por_defecto", None)  # se restaura al acabar
+    tiempo.configurar("Zaragoza")
+    try:
+        esquema = next(e for e in REGISTRO.esquemas() if e["function"]["name"] == "obtener_tiempo")
+        descripcion = esquema["function"]["parameters"]["properties"]["ciudad"]["description"]
+        assert "se usará Zaragoza automáticamente" in descripcion
+    finally:
+        tiempo.configurar(None)  # dejamos el registro global como estaba
+
+
 def test_sin_internet_devuelve_error_y_no_se_cuelga(monkeypatch):
     def sin_conexion(url, parametros):
         raise ConnectionError("sin red")

@@ -136,6 +136,19 @@ class Cerebro:
         """Olvida la conversación (el prompt de sistema se mantiene)."""
         self.historial.clear()
 
+    def decidir_herramientas(self, texto: str) -> list[dict]:
+        """Solo la decisión del enrutador para una pregunta suelta, SIN ejecutar nada.
+
+        Sirve para evaluar el enrutador (evaluacion/banco_herramientas.py) sin
+        abrir programas ni tocar el volumen de verdad.
+        """
+        guardado = self.historial
+        self.historial = [{"role": "user", "content": texto}]
+        try:
+            return self._decidir_herramientas()
+        finally:
+            self.historial = guardado  # finally: se restaura pase lo que pase
+
     def _decidir_herramientas(self) -> list[dict]:
         """Pregunta al modelo (sin personalidad) si necesita herramientas.
 

@@ -1,7 +1,7 @@
 """Carga de la configuración del asistente desde la carpeta config/."""
 
 import tomllib  # incluido en Python 3.11+, no hay que instalar nada
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 # Ruta a la raíz del proyecto, calculada a partir de la ubicación de ESTE archivo:
@@ -41,6 +41,10 @@ class HerramientasConfig:
 
     activadas: bool
     ciudad: str
+    # dict = un diccionario {nombre: programa}. field(default_factory=dict) da un
+    # diccionario vacío por defecto (nunca pongas "= {}" en una dataclass: se
+    # compartiría el MISMO diccionario entre todos los objetos).
+    aplicaciones: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

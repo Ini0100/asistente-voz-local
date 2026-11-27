@@ -62,12 +62,46 @@ def describir_prevision(lugar: str, datos: dict) -> str:
     return "\n".join(lineas)
 
 
-@REGISTRO.herramienta(
-    "Consulta el tiempo actual y la previsión para hoy, mañana y pasado mañana en una "
-    "ciudad. Úsala para cualquier pregunta sobre el tiempo, temperatura, lluvia o frío.",
-    ciudad=Parametro("string", "Nombre de la ciudad, por ejemplo 'Madrid' o 'Sevilla'"),
+# Ciudad del usuario (settings.toml), para cuando no dice ninguna. La fija configurar().
+_ciudad_por_defecto: str | None = None
+
+
+DESCRIPCION = (
+    "Consulta el tiempo actual y la previsión para hoy, mañana y pasado mañana. Úsala "
+    "para cualquier pregunta sobre el tiempo, temperatura, lluvia o frío, aunque el "
+    "usuario no diga ninguna ciudad."
 )
-def obtener_tiempo(ciudad: str) -> str:
+
+
+def _parametro_ciudad(ciudad_por_defecto: str | None) -> Parametro:
+    descripcion = "Ciudad, p. ej. 'Sevilla'."
+    if ciudad_por_defecto:
+        # Medido: decir QUÉ pasará si no la pone (0/12 -> 4/12 llamadas sin ciudad)
+        descripcion += (
+            f" Si el usuario no dice ninguna, NO la pongas: se usará "
+            f"{ciudad_por_defecto} automáticamente."
+        )
+    return Parametro("string", descripcion, requerido=False)
+
+
+def configurar(ciudad: str | None) -> None:
+    """Fija la ciudad por defecto y actualiza la descripción que ve el modelo."""
+    global _ciudad_por_defecto  # global: modificamos la variable del módulo, no una local
+    _ciudad_por_defecto = ciudad
+    REGISTRO.registrar(
+        "obtener_tiempo", DESCRIPCION, obtener_tiempo, ciudad=_parametro_ciudad(ciudad)
+    )
+
+
+@REGISTRO.herramienta(DESCRIPCION, ciudad=_parametro_ciudad(None))
+def obtener_tiempo(ciudad: str | None = None) -> str:
+    # Ciudad opcional: si el modelo no la pone, el código usa la del usuario.
+    # Limitación conocida (medida con evaluacion/banco_herramientas.py): ante
+    # "¿qué tiempo hace?" sin ciudad, gemma4:e2b a menudo PREGUNTA la ciudad en
+    # lugar de llamar a la herramienta. Es benigno: el usuario contesta y funciona.
+    ciudad = ciudad or _ciudad_por_defecto
+    if not ciudad:
+        return "Error: no sé de qué ciudad quieres el tiempo."
     geo = _pedir_json(URL_GEOCODIFICACION, {"name": ciudad, "count": 1, "language": "es"})
     if not geo.get("results"):
         return f"No he encontrado ninguna ciudad llamada '{ciudad}'."

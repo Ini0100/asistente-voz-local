@@ -23,6 +23,23 @@ mantener_cargado = "30m"   # tiempo que Ollama deja el modelo en memoria sin uso
 activadas = true           # false = el asistente solo conversa, sin usar herramientas
 ciudad = "Zaragoza"        # tu ciudad: se usa cuando preguntas "¿qué tiempo hace?" sin decir dónde
 
+[herramientas.aplicaciones]
+# LISTA BLANCA: lo ÚNICO que el asistente puede abrir. nombre = "programa o web".
+# El modelo solo ve los nombres de la izquierda; nunca puede abrir otra cosa.
+navegador = "chrome.exe"
+edge = "msedge.exe"
+calculadora = "calc.exe"
+"bloc de notas" = "notepad.exe"
+explorador = "explorer.exe"
+"visual studio code" = "code.exe"
+word = "winword.exe"
+excel = "excel.exe"
+powerpoint = "powerpnt.exe"
+paint = "mspaint.exe"
+vlc = "vlc.exe"
+youtube = "https://www.youtube.com"
+github = "https://github.com"
+
 [stt]
 # STT = Speech To Text (voz -> texto), con faster-whisper
 modelo = "small"           # tiny < base < small < medium: más grande = más preciso y más lento

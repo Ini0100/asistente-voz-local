@@ -31,7 +31,7 @@ Asistente virtual por voz 100 % local y gratuito. Cada fase termina con algo que
 - [x] **Fase 3 – Voz.** Síntesis con Piper (es_ES-davefx-medium), limpieza de texto para voz, comando /voz.
 - [x] **Fase 4 – Conversación completa.** Habla por frases en un hilo (Locutor + cola), VAD con Silero (fin de frase automático), modo conversación continua. Latencia hasta la primera palabra: ~2,3 s → ~0,9 s.
 - [x] **Fase 5 – Palabra de activación.** "Hey Jarvis" con openWakeWord (modelo preentrenado), modos teclado/reposo/conversación, pitidos generados con numpy. *Pendiente para Fase 8: entrenar un modelo propio con el nombre definitivo.*
-- [ ] **Fase 6 – Herramientas.** Function calling: apps, volumen, tiempo (Open-Meteo), recordatorios, **búsqueda en internet** (servicios gratuitos sin clave: Wikipedia, DuckDuckGo...). Lista blanca de acciones. Comparar gemma4:e2b vs qwen3.5:2b en fiabilidad de herramientas.
+- [ ] **Fase 6 – Herramientas.** *Hecho:* registro con decorador y lista blanca, enrutador separado del redactor, tiempo (Open-Meteo), Wikipedia, aplicaciones, volumen, temporizadores y recordatorios, banco de pruebas (`evaluacion/banco_herramientas.py`): gemma4:e2b 88 %, 0 falsos positivos. *Pendiente:* comparar con qwen3.5:2b (falla "¿qué tiempo hace?" sin ciudad). *Plan original:* Function calling: apps, volumen, tiempo (Open-Meteo), recordatorios, **búsqueda en internet** (servicios gratuitos sin clave: Wikipedia, DuckDuckGo...). Lista blanca de acciones. Comparar gemma4:e2b vs qwen3.5:2b en fiabilidad de herramientas.
 - [ ] **Fase 7 – Memoria.** SQLite + embeddings, recuperación de recuerdos relevantes (RAG).
 - [ ] **Fase 8 – Pulido.** Interrupciones, logs, tests, manejo de errores, GUI opcional, demo.
 
