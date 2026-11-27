@@ -8,12 +8,15 @@ Cómo funciona Piper (simplificado):
        pero ahora en la dirección contraria.
 """
 
+import logging
 import re
 
 import numpy as np
 import sounddevice as sd
 
 from asistente.config import CARPETA_MODELOS, TTSConfig
+
+log = logging.getLogger(__name__)
 
 CARPETA_VOCES = CARPETA_MODELOS / "piper"
 
@@ -87,7 +90,7 @@ def _cargar_piper(nombre_voz: str):
 
     ruta = CARPETA_VOCES / f"{nombre_voz}.onnx"
     if not ruta.exists():
-        print(f"Descargando la voz {nombre_voz} (solo la primera vez)...")
+        log.info("Descargando la voz %s (solo la primera vez)...", nombre_voz)
         CARPETA_VOCES.mkdir(parents=True, exist_ok=True)
         download_voice(nombre_voz, CARPETA_VOCES)
     return PiperVoice.load(ruta)

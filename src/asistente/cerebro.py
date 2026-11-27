@@ -10,6 +10,7 @@ Cómo funciona una conversación con un LLM:
     El modelo lee todo y genera el siguiente mensaje de "assistant".
 """
 
+import logging
 import re
 from collections.abc import Callable, Iterator
 from datetime import datetime
@@ -21,6 +22,8 @@ from asistente.config import LLMConfig
 from asistente.contexto import contexto_actual
 from asistente.herramientas.registro import RegistroHerramientas
 from asistente.memoria import Memoria
+
+log = logging.getLogger(__name__)
 
 # Rondas máximas de herramientas por pregunta. Evita bucles infinitos si el
 # modelo se empeña en pedir herramientas una y otra vez.
@@ -276,7 +279,7 @@ class Cerebro:
         except Exception as error:
             # Si falla la memoria (p. ej. el modelo de embeddings), el asistente
             # sigue funcionando sin recuerdos en lugar de romperse.
-            print(f"\n[Aviso] No he podido consultar la memoria: {error}")
+            log.warning("No he podido consultar la memoria: %s", error)
             return []
         recuerdos = [r.recuerdo.texto for r in resultados]
         if recuerdos and self.al_usar_recuerdos:

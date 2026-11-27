@@ -6,6 +6,7 @@ significados como el modelo real, pero es predecible: perfecto para probar
 NUESTRA lógica (guardar, buscar, ordenar, borrar).
 """
 
+import threading
 import zlib
 from datetime import datetime
 
@@ -115,6 +116,28 @@ def test_los_recuerdos_sobreviven_al_cerrar(tmp_path):
     segunda = Memoria(ruta, documentos, vector_falso)  # "otro día"
     assert [r.texto for r in segunda.listar()] == ["El perro se llama Toby"]
     segunda.cerrar()
+
+
+def test_se_puede_usar_desde_otros_hilos(memoria):
+    """El bug que encontró el HUD: la memoria se crea en un hilo y se usa en otro."""
+    errores = []
+
+    def trabajar(n):
+        try:
+            for i in range(20):
+                memoria.guardar(f"Recuerdo {n}-{i}")
+                memoria.buscar("Recuerdo")
+        except Exception as error:
+            errores.append(error)
+
+    hilos = [threading.Thread(target=trabajar, args=(n,)) for n in range(4)]
+    for hilo in hilos:
+        hilo.start()
+    for hilo in hilos:
+        hilo.join()
+
+    assert errores == []
+    assert len(memoria.listar()) == 80  # 4 hilos x 20: no se ha perdido ninguno
 
 
 class ClienteEmbedFalso:

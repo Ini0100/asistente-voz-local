@@ -23,6 +23,8 @@ dependencies = [
     "openwakeword>=0.6",      # palabra de activación ("Hey Jarvis")
     "requests>=2.31",         # peticiones HTTP a APIs web (tiempo, Wikipedia...)
     "pycaw>=20240316",        # control del volumen de Windows
+    "pywebview>=5.0",         # ventana de escritorio para el HUD (HTML/CSS/JS)
+    "psutil>=5.9",            # uso de CPU y RAM para el panel del HUD
 ]
 
 [project.optional-dependencies]
@@ -30,14 +32,23 @@ dependencies = [
 dev = [
     "pytest>=8",
     "ruff>=0.6",
+    "pillow>=10",   # solo para dibujar el icono (scripts/instalar_acceso_directo.py)
 ]
 
 [project.scripts]
 # Crea el comando "asistente" en la terminal, que ejecuta la función main().
 asistente = "asistente.__main__:main"
 
+[project.gui-scripts]
+# Como scripts, pero SIN ventana de consola: para la aplicación con interfaz.
+asistente-hud = "asistente.hud.app:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+# Archivos que no son .py pero forman parte del paquete (la página del HUD)
+"asistente.hud" = ["web/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

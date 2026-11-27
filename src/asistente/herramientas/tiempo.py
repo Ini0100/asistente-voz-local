@@ -102,11 +102,19 @@ def obtener_tiempo(ciudad: str | None = None) -> str:
     ciudad = ciudad or _ciudad_por_defecto
     if not ciudad:
         return "Error: no sé de qué ciudad quieres el tiempo."
+    resultado = _consultar(ciudad)
+    if resultado is None:
+        return f"No he encontrado ninguna ciudad llamada '{ciudad}'."
+    sitio, datos = resultado
+    return describir_prevision(f"{sitio['name']} ({sitio.get('country', '')})", datos)
+
+
+def _consultar(ciudad: str) -> tuple[dict, dict] | None:
+    """Geocodifica la ciudad y pide su previsión. None si no existe la ciudad."""
     geo = _pedir_json(URL_GEOCODIFICACION, {"name": ciudad, "count": 1, "language": "es"})
     if not geo.get("results"):
-        return f"No he encontrado ninguna ciudad llamada '{ciudad}'."
+        return None
     sitio = geo["results"][0]
-
     datos = _pedir_json(
         URL_PREVISION,
         {
@@ -119,4 +127,23 @@ def obtener_tiempo(ciudad: str | None = None) -> str:
             "forecast_days": 3,
         },
     )
-    return describir_prevision(f"{sitio['name']} ({sitio.get('country', '')})", datos)
+    return sitio, datos
+
+
+def prevision_resumida(ciudad: str | None = None) -> dict | None:
+    """Los datos de hoy como diccionario (para el panel del HUD, no para el modelo)."""
+    ciudad = ciudad or _ciudad_por_defecto
+    resultado = _consultar(ciudad) if ciudad else None
+    if resultado is None:
+        return None
+    sitio, datos = resultado
+    actual, diario = datos["current"], datos["daily"]
+    return {
+        "lugar": sitio["name"],
+        "temperatura": round(actual["temperature_2m"]),
+        "cielo": CODIGOS_CIELO.get(actual["weather_code"], "desconocido"),
+        "viento": round(actual["wind_speed_10m"]),
+        "minima": round(diario["temperature_2m_min"][0]),
+        "maxima": round(diario["temperature_2m_max"][0]),
+        "lluvia": diario["precipitation_probability_max"][0],
+    }

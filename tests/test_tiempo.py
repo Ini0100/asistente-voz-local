@@ -46,6 +46,26 @@ def test_obtener_tiempo_completo(monkeypatch):
     assert peticiones == [tiempo.URL_GEOCODIFICACION, tiempo.URL_PREVISION]
 
 
+def test_prevision_resumida_para_el_hud(monkeypatch):
+    monkeypatch.setattr(
+        tiempo,
+        "_pedir_json",
+        lambda url, parametros: GEO_MADRID if url == tiempo.URL_GEOCODIFICACION else PREVISION,
+    )
+
+    datos = tiempo.prevision_resumida("Madrid")
+
+    assert datos == {
+        "lugar": "Madrid",
+        "temperatura": 8,
+        "cielo": "parcialmente nublado",
+        "viento": 3,
+        "minima": 3,
+        "maxima": 11,
+        "lluvia": 0,
+    }
+
+
 def test_ciudad_inexistente(monkeypatch):
     monkeypatch.setattr(tiempo, "_pedir_json", lambda url, parametros: {})
 

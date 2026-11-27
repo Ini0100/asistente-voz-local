@@ -15,6 +15,7 @@ lenguaje estándar de las bases de datos:
 """
 
 import sqlite3
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -81,7 +82,12 @@ class Memoria:
         """
         if str(ruta) != ":memory:":
             Path(ruta).parent.mkdir(parents=True, exist_ok=True)
-        self._conexion = sqlite3.connect(str(ruta))
+        # SEGURIDAD ENTRE HILOS: por defecto SQLite prohíbe usar la conexión desde
+        # un hilo distinto del que la creó (el HUD la crea en un hilo y la usa en
+        # otro). check_same_thread=False lo permite, y el CERROJO garantiza que
+        # nunca la usen dos hilos a la vez (lo mismo que en temporizadores.py).
+        self._conexion = sqlite3.connect(str(ruta), check_same_thread=False)
+        self._cerrojo = threading.Lock()
         self._documentos = documentos
         self._consulta = consulta
         self._reloj = reloj
@@ -106,38 +112,47 @@ class Memoria:
         # Nunca construyas SQL juntando textos con f-strings: si el texto
         # contuviera comillas o código SQL, podría romper o borrar la base de
         # datos (un ataque clásico llamado "inyección SQL").
-        cursor = self._conexion.execute(
-            "INSERT INTO recuerdos (texto, creado, vector) VALUES (?, ?, ?)",
-            (texto, creado.isoformat(), vector.tobytes()),
-        )
-        self._conexion.commit()  # commit: guarda los cambios en el disco
+        with self._cerrojo:
+            cursor = self._conexion.execute(
+                "INSERT INTO recuerdos (texto, creado, vector) VALUES (?, ?, ?)",
+                (texto, creado.isoformat(), vector.tobytes()),
+            )
+            self._conexion.commit()  # commit: guarda los cambios en el disco
         return Recuerdo(cursor.lastrowid, texto, creado)
 
     def listar(self) -> list[Recuerdo]:
-        filas = self._conexion.execute(
-            "SELECT id, texto, creado FROM recuerdos ORDER BY id"
-        ).fetchall()
+        with self._cerrojo:
+            filas = self._conexion.execute(
+                "SELECT id, texto, creado FROM recuerdos ORDER BY id"
+            ).fetchall()
         return [
             Recuerdo(id_, texto, datetime.fromisoformat(creado)) for id_, texto, creado in filas
         ]
 
     def borrar(self, id_recuerdo: int) -> bool:
-        cursor = self._conexion.execute("DELETE FROM recuerdos WHERE id = ?", (id_recuerdo,))
-        self._conexion.commit()
+        with self._cerrojo:
+            cursor = self._conexion.execute("DELETE FROM recuerdos WHERE id = ?", (id_recuerdo,))
+            self._conexion.commit()
         return cursor.rowcount > 0  # rowcount: cuántas filas se han borrado
 
     def borrar_todo(self) -> int:
-        cursor = self._conexion.execute("DELETE FROM recuerdos")
-        self._conexion.commit()
+        with self._cerrojo:
+            cursor = self._conexion.execute("DELETE FROM recuerdos")
+            self._conexion.commit()
         return cursor.rowcount
 
     def buscar(self, consulta: str, maximo: int = 3, umbral: float = 0.0) -> list[Resultado]:
         """Los recuerdos más parecidos a la consulta, de más a menos parecido."""
-        filas = self._conexion.execute("SELECT id, texto, creado, vector FROM recuerdos").fetchall()
+        with self._cerrojo:
+            filas = self._conexion.execute(
+                "SELECT id, texto, creado, vector FROM recuerdos"
+            ).fetchall()
         if not filas:
             return []
 
-        # np.frombuffer convierte los bytes guardados de nuevo en un vector
+        # np.frombuffer convierte los bytes guardados de nuevo en un vector.
+        # El embedding de la consulta se calcula FUERA del cerrojo: tarda unos
+        # milisegundos y no hace falta bloquear la base de datos mientras tanto.
         matriz = np.stack([np.frombuffer(fila[3], dtype=np.float32) for fila in filas])
         similitudes = matriz @ self._consulta(consulta)  # todas las similitudes de golpe
 
@@ -152,4 +167,5 @@ class Memoria:
         return resultados
 
     def cerrar(self) -> None:
-        self._conexion.close()
+        with self._cerrojo:
+            self._conexion.close()

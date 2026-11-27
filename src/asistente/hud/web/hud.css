@@ -1,0 +1,268 @@
+/* ==========================================================================
+   HUD del asistente: estética holográfica, diseño original.
+   Las variables (--nombre) definen la paleta en un solo sitio: si cambias
+   --cian, cambia el color de todo el HUD.
+   ========================================================================== */
+:root {
+  --cian: #3ee8ff;
+  --cian-medio: rgba(62, 232, 255, 0.55);
+  --cian-tenue: rgba(62, 232, 255, 0.16);
+  --fondo: #02070d;
+  --panel: rgba(4, 22, 34, 0.62);
+  --texto: #cfeffc;
+  --texto-tenue: rgba(207, 239, 252, 0.5);
+  --ambar: #ffb547;
+  --rojo: #ff4d6a;
+  --corte: 14px; /* tamaño de las esquinas recortadas */
+  --fuente: "Bahnschrift", "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Mono", "Consolas", monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 45%, #07263a 0%, #031421 40%, var(--fondo) 75%);
+  color: var(--texto);
+  font-family: var(--fuente);
+  user-select: none;
+}
+
+/* Rejilla de fondo y líneas de escaneo: pseudo-elementos que no ocupan sitio */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--cian-tenue) 1px, transparent 1px),
+    linear-gradient(90deg, var(--cian-tenue) 1px, transparent 1px);
+  background-size: 48px 48px;
+  opacity: 0.25;
+  mask-image: radial-gradient(ellipse at center, black 20%, transparent 75%);
+  pointer-events: none;
+}
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(transparent 0 2px, rgba(0, 0, 0, 0.18) 2px 3px);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------------ Rejilla */
+.hud {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(240px, 300px) 1fr minmax(300px, 400px);
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas:
+    "cabecera cabecera cabecera"
+    "izquierda centro derecha"
+    "dock dock dock";
+  gap: 16px;
+  height: 100vh;
+  padding: 16px 20px;
+}
+
+/* ------------------------------------------------------------------ Paneles */
+.panel {
+  position: relative;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--cian-tenue);
+  /* clip-path recorta dos esquinas en diagonal: el toque "tecnológico" */
+  clip-path: polygon(var(--corte) 0, 100% 0, 100% calc(100% - var(--corte)),
+                     calc(100% - var(--corte)) 100%, 0 100%, 0 var(--corte));
+  box-shadow: inset 0 0 24px rgba(62, 232, 255, 0.06);
+  backdrop-filter: blur(2px);
+}
+.panel::before { /* línea brillante en el borde superior */
+  content: "";
+  position: absolute;
+  top: 0; left: var(--corte); right: 30%;
+  height: 2px;
+  background: linear-gradient(90deg, var(--cian), transparent);
+}
+.panel h2 {
+  margin: 0 0 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--cian);
+}
+.panel h2::before { content: "◢ "; opacity: 0.7; }
+
+.columna { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+.izquierda { grid-area: izquierda; }
+.derecha { grid-area: derecha; }
+.crece { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tenue { color: var(--texto-tenue); }
+
+/* ------------------------------------------------------------------ Cabecera */
+.cabecera {
+  grid-area: cabecera;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 10px;
+  border-bottom: 1px solid var(--cian-tenue);
+}
+.marca { display: flex; flex-direction: column; }
+.marca-nombre {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.42em;
+  color: var(--cian);
+  text-shadow: 0 0 12px var(--cian-medio);
+}
+.marca-sub { font-size: 11px; letter-spacing: 0.2em; color: var(--texto-tenue); text-transform: uppercase; }
+.cabecera-estado { display: flex; align-items: center; gap: 10px; font-size: 12px; letter-spacing: 0.3em; }
+.punto {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--cian);
+  box-shadow: 0 0 10px var(--cian);
+  animation: latido 2s ease-in-out infinite;
+}
+.reloj { display: grid; grid-template-columns: auto auto; align-items: end; column-gap: 6px; text-align: right; }
+.reloj-hora { font-family: var(--mono); font-size: 34px; color: var(--cian); text-shadow: 0 0 14px var(--cian-medio); }
+.reloj-seg { font-family: var(--mono); font-size: 16px; color: var(--cian-medio); padding-bottom: 6px; }
+.reloj-fecha { grid-column: 1 / -1; font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--texto-tenue); }
+
+/* ------------------------------------------------------------------ Medidores */
+.medidor { margin-bottom: 12px; }
+.medidor-etiqueta { display: flex; justify-content: space-between; font-size: 12px; letter-spacing: 0.15em; margin-bottom: 5px; }
+.medidor-etiqueta span:last-child { font-family: var(--mono); color: var(--cian); }
+.barra { height: 8px; background: rgba(62, 232, 255, 0.08); border: 1px solid var(--cian-tenue); }
+.barra-relleno {
+  height: 100%;
+  width: 0%;
+  /* la máscara corta la barra en segmentos, como un ecualizador */
+  background: linear-gradient(90deg, var(--cian-medio), var(--cian));
+  mask-image: repeating-linear-gradient(90deg, black 0 6px, transparent 6px 8px);
+  box-shadow: 0 0 10px var(--cian-medio);
+  transition: width 0.8s ease;
+}
+.barra-relleno.alto { background: linear-gradient(90deg, var(--ambar), var(--rojo)); }
+
+/* ------------------------------------------------------------------ Clima */
+.clima { display: flex; align-items: center; gap: 14px; }
+.clima-temp { font-family: var(--mono); font-size: 44px; color: var(--cian); text-shadow: 0 0 14px var(--cian-medio); }
+.clima-temp small { font-size: 16px; }
+.clima-datos { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.clima-lugar { letter-spacing: 0.15em; text-transform: uppercase; color: var(--cian); }
+
+/* ------------------------------------------------------------------ Listas */
+.lista { list-style: none; margin: 0; padding: 0; overflow-y: auto; font-size: 13px; }
+.lista li { padding: 7px 0; border-bottom: 1px dashed var(--cian-tenue); display: flex; justify-content: space-between; gap: 10px; }
+.lista li .cuenta { font-family: var(--mono); color: var(--ambar); }
+
+/* ------------------------------------------------------------------ Centro */
+.centro {
+  grid-area: centro;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+#nucleo { width: 100%; flex: 1; min-height: 0; }
+.estado-grande {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.5em;
+  color: var(--cian);
+  text-shadow: 0 0 16px var(--cian-medio);
+  transition: color 0.3s;
+}
+.estado-pista { margin-top: 6px; font-size: 12px; letter-spacing: 0.2em; color: var(--texto-tenue); min-height: 16px; }
+
+/* ------------------------------------------------------------------ Conversación */
+.conversacion .mensajes { flex: 1; overflow-y: auto; padding-right: 6px; display: flex; flex-direction: column; gap: 10px; }
+.msg { font-size: 14px; line-height: 1.45; user-select: text; animation: aparecer 0.25s ease-out; }
+.msg .autor { display: block; font-size: 10px; letter-spacing: 0.25em; margin-bottom: 2px; color: var(--texto-tenue); }
+.msg.asistente { border-left: 2px solid var(--cian); padding-left: 10px; }
+.msg.asistente .autor { color: var(--cian); }
+.msg.usuario { align-self: flex-end; text-align: right; max-width: 85%; padding: 6px 10px; background: rgba(62, 232, 255, 0.07); border: 1px solid var(--cian-tenue); }
+.msg.sistema { font-size: 12px; color: var(--texto-tenue); text-align: center; letter-spacing: 0.08em; }
+.msg.aviso { color: var(--ambar); border-left: 2px solid var(--ambar); padding-left: 10px; }
+.msg.error { color: var(--rojo); border-left: 2px solid var(--rojo); padding-left: 10px; }
+.chip {
+  display: inline-block;
+  margin: 0 6px 4px 0;
+  padding: 1px 8px;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--fondo);
+  background: var(--cian-medio);
+}
+.chip.memoria { background: rgba(255, 181, 71, 0.75); }
+
+.entrada { display: flex; gap: 8px; margin-top: 12px; }
+.entrada input {
+  flex: 1;
+  padding: 10px 12px;
+  background: rgba(62, 232, 255, 0.05);
+  border: 1px solid var(--cian-tenue);
+  color: var(--texto);
+  font: 14px var(--fuente);
+  outline: none;
+}
+.entrada input:focus { border-color: var(--cian); box-shadow: 0 0 12px var(--cian-tenue); }
+.entrada button { width: 44px; background: transparent; border: 1px solid var(--cian-medio); color: var(--cian); font-size: 16px; cursor: pointer; }
+.entrada button:hover { background: var(--cian-tenue); }
+
+/* ------------------------------------------------------------------ Dock */
+.dock { grid-area: dock; display: flex; justify-content: center; gap: 22px; padding-top: 4px; }
+.boton {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  background: none; border: none; color: var(--texto-tenue); cursor: pointer;
+  font: 10px var(--fuente); letter-spacing: 0.2em; text-transform: uppercase;
+}
+.boton svg {
+  width: 56px; height: 56px; padding: 15px;
+  border-radius: 50%;
+  border: 1px solid var(--cian-tenue);
+  /* fondo con un anillo exterior punteado dibujado con un degradado cónico */
+  background:
+    radial-gradient(circle, rgba(62, 232, 255, 0.08) 55%, transparent 56%),
+    repeating-conic-gradient(var(--cian-tenue) 0 6deg, transparent 6deg 15deg);
+  fill: none; stroke: var(--cian-medio); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+  transition: all 0.2s;
+}
+.boton:hover svg { stroke: var(--cian); border-color: var(--cian-medio); box-shadow: 0 0 18px var(--cian-tenue); }
+.boton:hover { color: var(--cian); }
+.boton.activo svg { stroke: var(--fondo); background: var(--cian); border-color: var(--cian); box-shadow: 0 0 22px var(--cian-medio); }
+.boton.activo { color: var(--cian); }
+.boton.peligro:hover svg { stroke: var(--rojo); border-color: var(--rojo); box-shadow: 0 0 18px rgba(255, 77, 106, 0.35); }
+
+/* ------------------------------------------------------------------ Ventana de memoria */
+.capa { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(1, 6, 10, 0.75); }
+.capa.oculto { display: none; }
+.ventana { width: min(640px, 90vw); max-height: 75vh; display: flex; flex-direction: column; }
+.recuerdos { flex: 1; min-height: 80px; }
+.recuerdos li span:first-child { user-select: text; }
+.ventana-botones { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+.accion {
+  padding: 8px 16px; background: transparent; border: 1px solid var(--cian-medio);
+  color: var(--cian); font: 11px var(--fuente); letter-spacing: 0.2em; text-transform: uppercase; cursor: pointer;
+}
+.accion:hover { background: var(--cian-tenue); }
+.accion.peligro { border-color: var(--rojo); color: var(--rojo); }
+.accion.peligro:hover { background: rgba(255, 77, 106, 0.15); }
+.accion.mini { padding: 2px 8px; font-size: 9px; }
+
+/* ------------------------------------------------------------------ Destellos y animaciones */
+.hud.destello-rojo .panel { border-color: var(--rojo); }
+.hud.destello-ambar .panel { border-color: var(--ambar); }
+@keyframes latido { 50% { opacity: 0.35; } }
+@keyframes aparecer { from { opacity: 0; transform: translateY(4px); } }
+
+/* Barras de desplazamiento finas y del color del HUD */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-thumb { background: var(--cian-tenue); }
+::-webkit-scrollbar-track { background: transparent; }

@@ -1,13 +1,25 @@
 # Asistente virtual por voz local
 
 Asistente de voz inspirado en los asistentes de ciencia ficción, que funciona **100 % en local**:
-sin APIs de pago y sin enviar tus datos a internet.
+sin APIs de pago y sin enviar tu voz ni tus datos a ningún servidor. Tiene una interfaz HUD
+holográfica de diseño propio, palabra de activación, herramientas y memoria a largo plazo.
 
 > 🚧 En desarrollo. Ver el [roadmap](docs/ROADMAP.md).
 
+## Qué hace
+
+- **Habla y escucha**: se activa con su nombre, detecta cuándo terminas de hablar y responde
+  con voz mientras todavía está pensando el resto de la respuesta.
+- **Usa herramientas**: el tiempo, Wikipedia, abrir aplicaciones (lista blanca), volumen,
+  temporizadores y recordatorios.
+- **Recuerda**: memoria a largo plazo con búsqueda por significado (embeddings + RAG).
+- **Interfaz HUD**: ventana de escritorio con el núcleo animado según su estado, datos del
+  sistema, clima, temporizadores y registro de la conversación.
+
 ## Stack
 
-Python 3.11 · Ollama · faster-whisper · Piper TTS · openWakeWord · SQLite
+Python 3.11 · Ollama (gemma4) · faster-whisper · Silero VAD · Piper TTS · openWakeWord ·
+SQLite + embeddinggemma · pywebview (HTML/CSS/JS)
 
 ## Instalación
 
@@ -16,29 +28,69 @@ Python 3.11 · Ollama · faster-whisper · Piper TTS · openWakeWord · SQLite
 py -3.11 -m venv .venv
 .venv\Scripts\Activate.ps1
 
-# 2. Instalar el proyecto en modo editable con las herramientas de desarrollo
+# 2. Instalar el proyecto con las herramientas de desarrollo
 pip install -e ".[dev]"
+
+# 3. (Opcional) Crear el icono y los accesos directos del escritorio y el menú Inicio
+python scripts/instalar_acceso_directo.py
 ```
+
+Requiere [Ollama](https://ollama.com) con los modelos `gemma4:e2b` y `embeddinggemma`.
 
 ## Uso
 
-```bash
-asistente
+- **Aplicación (HUD)**: doble clic en el acceso directo, o búscalo por su nombre en el menú
+  Inicio. También con el comando `asistente-hud`.
+- **Terminal**: `asistente`.
+
+Los registros (avisos y errores) se guardan en `data/asistente.log`.
+
+## Arquitectura
+
 ```
+             ┌──────────────┐   órdenes (cola)    ┌───────────────────────────────┐
+ Terminal ──>│              │ ──────────────────> │ Núcleo (nucleo.py)            │
+             │  Interfaces  │                     │  modos · comandos · eventos   │
+ HUD ───────>│              │ <────────────────── │                               │
+             └──────────────┘      eventos        └──┬──────┬──────┬──────┬───────┘
+                                                     │      │      │      │
+                       oído (Whisper + VAD) ─────────┘      │      │      └── voz (Piper, hilo Locutor)
+                       palabra de activación ───────────────┘      │
+                                cerebro (Ollama): enrutador de herramientas + redactor
+                                                    └── memoria (SQLite + embeddings)
+```
+
+El núcleo no sabe nada de pantallas: recibe órdenes por una cola y emite eventos. La
+terminal y el HUD son dos clientes del mismo núcleo.
 
 ## Desarrollo
 
 ```bash
-pytest          # ejecutar tests
-ruff check .    # revisar estilo y errores
-ruff format .   # formatear el código
+pytest                                   # tests automáticos
+ruff check . ; ruff format .             # estilo y formato
+python evaluacion/banco_herramientas.py  # ¿elige bien las herramientas el modelo?
+python evaluacion/banco_memoria.py       # ¿encuentra la memoria los recuerdos correctos?
 ```
+
+Para ver el HUD en un navegador sin Python (modo demostración):
+`python -m http.server 8765 --directory src/asistente/hud/web` y abre http://localhost:8765.
 
 ## Estructura
 
 ```
-├── config/settings.toml   # configuración (nombre, wake word...)
-├── docs/                  # documentación y roadmap
-├── src/asistente/         # código fuente
-└── tests/                 # tests automáticos
+├── config/                # settings.toml (configuración) y personalidad.txt (prompt)
+├── docs/ROADMAP.md        # fases del proyecto y decisiones medidas
+├── ejemplos/              # ejemplos didácticos aislados (hilos, tool calling, embeddings)
+├── evaluacion/            # bancos de pruebas con el modelo real
+├── scripts/               # utilidades (icono y accesos directos)
+├── src/asistente/
+│   ├── nucleo.py          # la lógica del asistente (modos, comandos, eventos)
+│   ├── __main__.py        # interfaz de terminal
+│   ├── hud/               # interfaz gráfica: app.py (Python) + web/ (HTML, CSS, JS)
+│   ├── cerebro.py         # LLM: enrutador de herramientas + redactor con personalidad
+│   ├── oido.py · vad.py · activacion.py    # micrófono, fin de frase, "Hey Jarvis"
+│   ├── voz.py · locutor.py                 # síntesis de voz y hilo que habla
+│   ├── memoria.py         # memoria a largo plazo (SQLite + embeddings)
+│   └── herramientas/      # tiempo, Wikipedia, sistema, temporizadores, recuerdos
+└── tests/                 # tests automáticos (sin micrófono, altavoces ni Ollama)
 ```

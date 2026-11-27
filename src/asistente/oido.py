@@ -10,8 +10,9 @@ Cómo se representa el sonido en un ordenador:
 Ejecuta `python -m asistente.oido` para ver la lista de micrófonos.
 """
 
+import logging
 import queue
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 import numpy as np
@@ -21,8 +22,17 @@ from asistente.activacion import MUESTRAS_BLOQUE_PALABRA, DetectorPalabra, esper
 from asistente.config import CARPETA_MODELOS, STTConfig, VADConfig
 from asistente.vad import MUESTRAS_BLOQUE, DetectorVoz, detectar_frase
 
+log = logging.getLogger(__name__)
+
 FRECUENCIA = 16_000  # muestras por segundo (Hz). El _ es solo para leerlo mejor
 DURACION_MINIMA = 0.3  # segundos. Menos que esto es un clic, no una frase
+
+DebeParar = Callable[[], bool]  # "¿hay que dejar de escuchar ya?"
+AlNivel = Callable[[float], None]  # recibe el volumen actual del micrófono (0 a 1)
+
+
+def _nunca() -> bool:
+    return False
 
 
 class Grabadora:
@@ -32,20 +42,40 @@ class Grabadora:
         # -1 en la config significa "el predeterminado"; sounddevice usa None para eso
         self.microfono = None if microfono < 0 else microfono
 
-    def grabar_frase(self, detector: DetectorVoz, config: VADConfig) -> np.ndarray:
+    def grabar_frase(
+        self,
+        detector: DetectorVoz,
+        config: VADConfig,
+        debe_parar: DebeParar = _nunca,
+        al_nivel: AlNivel | None = None,
+    ) -> np.ndarray:
         """Graba hasta que el usuario termina de hablar (detectado con VAD)."""
         # Silero quiere bloques de 512 muestras en float32 (-1.0 a 1.0)
-        with self._microfono(MUESTRAS_BLOQUE, "float32") as bloques:
-            return detectar_frase(bloques, detector, config)
+        with self._microfono(MUESTRAS_BLOQUE, "float32", debe_parar, al_nivel) as bloques:
+            audio = detectar_frase(bloques, detector, config)
+        # Si nos han interrumpido a mitad, el audio está incompleto: lo descartamos
+        return np.zeros(0, dtype=np.float32) if debe_parar() else audio
 
-    def esperar_palabra(self, detector: DetectorPalabra, umbral: float) -> bool:
-        """Escucha (sin límite de tiempo) hasta oír la palabra de activación."""
+    def esperar_palabra(
+        self,
+        detector: DetectorPalabra,
+        umbral: float,
+        debe_parar: DebeParar = _nunca,
+        al_nivel: AlNivel | None = None,
+    ) -> bool:
+        """Escucha hasta oír la palabra de activación (True) o hasta que debe_parar() (False)."""
         # openWakeWord quiere bloques de 1280 muestras en int16 (-32768 a 32767)
-        with self._microfono(MUESTRAS_BLOQUE_PALABRA, "int16") as bloques:
+        with self._microfono(MUESTRAS_BLOQUE_PALABRA, "int16", debe_parar, al_nivel) as bloques:
             return esperar_activacion(bloques, detector, umbral)
 
     @contextmanager
-    def _microfono(self, tamano_bloque: int, tipo: str) -> Iterator[Iterator[np.ndarray]]:
+    def _microfono(
+        self,
+        tamano_bloque: int,
+        tipo: str,
+        debe_parar: DebeParar = _nunca,
+        al_nivel: AlNivel | None = None,
+    ) -> Iterator[Iterator[np.ndarray]]:
         """Abre el micrófono y entrega un generador de bloques de audio.
 
         Es un "gestor de contexto" hecho por nosotros: se usa con `with`, igual
@@ -66,14 +96,20 @@ class Grabadora:
             # datos tiene forma (N, 1): [:, 0] lo deja en (N,), un canal plano.
             cola.put(datos[:, 0].copy())
 
+        escala = 32768.0 if tipo == "int16" else 1.0  # para medir el nivel siempre de 0 a 1
+
         def bloques_del_microfono() -> Iterator[np.ndarray]:
-            """Generador infinito: entrega los bloques según llegan."""
-            while True:
+            """Entrega los bloques según llegan, hasta que debe_parar() diga que basta."""
+            while not debe_parar():
                 try:
-                    # timeout: así Ctrl+C puede interrumpir la espera en Windows
-                    yield cola.get(timeout=0.1)
+                    # timeout: así comprobamos debe_parar() (y Ctrl+C) varias veces por segundo
+                    bloque = cola.get(timeout=0.1)
                 except queue.Empty:
                     continue
+                if al_nivel is not None:
+                    # Nivel RMS (raíz de la media de los cuadrados): el "volumen" del bloque
+                    al_nivel(float(np.sqrt(np.mean((bloque / escala) ** 2))))
+                yield bloque
 
         with sd.InputStream(
             samplerate=FRECUENCIA,
@@ -134,7 +170,7 @@ def _cargar_whisper(config: STTConfig):
     try:
         return WhisperModel(config.modelo, local_files_only=True, **opciones)
     except LocalEntryNotFoundError:
-        print(f"Descargando el modelo whisper-{config.modelo} (solo la primera vez)...")
+        log.info("Descargando el modelo whisper-%s (solo la primera vez)...", config.modelo)
         return WhisperModel(config.modelo, **opciones)
 
 

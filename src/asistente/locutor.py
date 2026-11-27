@@ -8,9 +8,12 @@ asistente real:
       alta una tras otra, en orden.
 """
 
+import logging
 import queue
 import threading
 import time
+
+log = logging.getLogger(__name__)
 
 
 class Locutor:
@@ -67,7 +70,7 @@ class Locutor:
                 self.voz.decir(frase)
             except Exception as error:
                 # Un error aquí no debe matar el hilo en silencio: lo mostramos
-                print(f"\n[Error de voz] {error}")
+                log.error("Error de voz: %s", error)
             finally:
                 # finally se ejecuta SIEMPRE: haya error, return o no.
                 # Avisa a la cola de que esta frase ya está procesada.

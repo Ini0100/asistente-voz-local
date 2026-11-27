@@ -1,0 +1,135 @@
+<!doctype html>
+<!--
+  HUD del asistente. Esta página la muestra pywebview en una ventana de escritorio.
+  - hud.css: el aspecto (colores, paneles, brillos).
+  - hud.js:  el comportamiento (recibe eventos de Python, dibuja el núcleo, botones).
+  Si la abres en un navegador normal (sin Python), arranca un MODO DEMO simulado.
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HUD</title>
+  <link rel="stylesheet" href="hud.css">
+</head>
+<body>
+  <div class="hud" id="hud">
+
+    <!-- ============================== Cabecera -->
+    <header class="cabecera">
+      <div class="marca">
+        <span class="marca-nombre" id="nombre">ASISTENTE</span>
+        <span class="marca-sub" id="version">v0.0 · sistema local</span>
+      </div>
+      <div class="cabecera-estado">
+        <span class="punto" id="punto-estado"></span>
+        <span id="texto-modo">MODO MANUAL</span>
+      </div>
+      <div class="reloj">
+        <span class="reloj-hora" id="hora">--:--</span>
+        <span class="reloj-seg" id="segundos">--</span>
+        <span class="reloj-fecha" id="fecha"></span>
+      </div>
+    </header>
+
+    <!-- ============================== Columna izquierda: datos -->
+    <aside class="columna izquierda">
+      <section class="panel">
+        <h2>Sistema</h2>
+        <div class="medidor">
+          <div class="medidor-etiqueta"><span>CPU</span><span id="cpu-valor">--%</span></div>
+          <div class="barra"><div class="barra-relleno" id="cpu-barra"></div></div>
+        </div>
+        <div class="medidor">
+          <div class="medidor-etiqueta"><span>RAM</span><span id="ram-valor">--%</span></div>
+          <div class="barra"><div class="barra-relleno" id="ram-barra"></div></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Clima</h2>
+        <div class="clima" id="clima">
+          <div class="clima-temp"><span id="clima-temp">--</span><small>°C</small></div>
+          <div class="clima-datos">
+            <span class="clima-lugar" id="clima-lugar">Sin datos</span>
+            <span id="clima-cielo">—</span>
+            <span class="tenue" id="clima-extra"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel crece">
+        <h2>Temporizadores</h2>
+        <ul class="lista" id="temporizadores">
+          <li class="tenue">Ninguno activo</li>
+        </ul>
+      </section>
+    </aside>
+
+    <!-- ============================== Centro: el núcleo -->
+    <main class="centro">
+      <canvas id="nucleo"></canvas>
+      <div class="estado-grande" id="estado">INICIANDO SISTEMAS</div>
+      <div class="estado-pista" id="pista">Cargando modelos...</div>
+    </main>
+
+    <!-- ============================== Columna derecha: conversación -->
+    <aside class="columna derecha">
+      <section class="panel crece conversacion">
+        <h2>Registro de conversación</h2>
+        <div class="mensajes" id="mensajes"></div>
+        <form class="entrada" id="formulario" autocomplete="off">
+          <input id="texto" type="text" placeholder="Escribe una orden y pulsa Enter...">
+          <button type="submit" aria-label="Enviar">➤</button>
+        </form>
+      </section>
+    </aside>
+
+    <!-- ============================== Barra de botones -->
+    <nav class="dock">
+      <button class="boton" data-accion="escuchar" title="Escuchar una frase (Espacio)">
+        <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        <span>Escuchar</span>
+      </button>
+      <button class="boton" data-accion="reposo" title="Esperar la palabra de activación">
+        <svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+        <span>Reposo</span>
+      </button>
+      <button class="boton" data-accion="conversacion" title="Conversación continua">
+        <svg viewBox="0 0 24 24"><path d="M4 5h16v10H9l-5 4z"/></svg>
+        <span>Conversar</span>
+      </button>
+      <button class="boton" data-accion="voz" title="Activar o desactivar la voz">
+        <svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>
+        <span>Voz</span>
+      </button>
+      <button class="boton" data-accion="memoria" title="Ver la memoria">
+        <svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>
+        <span>Memoria</span>
+      </button>
+      <button class="boton" data-accion="interrumpir" title="Interrumpir (Esc)">
+        <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
+        <span>Parar</span>
+      </button>
+      <button class="boton peligro" data-accion="apagar" title="Apagar el asistente">
+        <svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>
+        <span>Apagar</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ============================== Ventana de la memoria -->
+  <div class="capa oculto" id="capa-memoria">
+    <section class="panel ventana">
+      <h2>Memoria a largo plazo</h2>
+      <ul class="lista recuerdos" id="recuerdos"></ul>
+      <div class="ventana-botones">
+        <button class="accion peligro" id="borrar-todo">Borrar todo</button>
+        <button class="accion" id="cerrar-memoria">Cerrar</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="hud.js"></script>
+</body>
+</html>

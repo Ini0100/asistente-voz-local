@@ -9,11 +9,14 @@ Funciona igual que el VAD (vad.py), pero en lugar de "¿hay voz?" responde a
 Los dos primeros son genéricos; para otra palabra solo cambia el tercero.
 """
 
+import logging
 from collections.abc import Iterable
 
 import numpy as np
 
 from asistente.config import CARPETA_MODELOS, WakeWordConfig
+
+log = logging.getLogger(__name__)
 
 MUESTRAS_BLOQUE_PALABRA = 1280  # openWakeWord analiza bloques de 80 ms a 16 kHz
 CARPETA_PALABRAS = CARPETA_MODELOS / "openwakeword"
@@ -62,7 +65,7 @@ def _cargar_openwakeword(nombre_modelo: str):
 
     ruta_modelo = CARPETA_PALABRAS / f"{nombre_modelo}.onnx"
     if not ruta_modelo.exists():
-        print(f"Descargando el modelo de activación {nombre_modelo} (solo la primera vez)...")
+        log.info("Descargando el modelo de activación %s (solo la primera vez)...", nombre_modelo)
         # El nombre corto ("hey_jarvis") es lo que entiende download_models
         nombre_corto = nombre_modelo.split("_v")[0]
         download_models([nombre_corto], target_directory=str(CARPETA_PALABRAS))
