@@ -10,6 +10,7 @@ Para añadir una herramienta nueva:
 # REGISTRO. Por eso estos imports "no se usan" pero son necesarios (noqa: F401).
 from asistente.config import HerramientasConfig
 from asistente.herramientas import (  # noqa: F401
+    interfaz,
     mapa,
     sistema,
     temporizadores,

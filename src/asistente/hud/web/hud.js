@@ -61,6 +61,8 @@ const hud = {
       case "error": this.mensaje("error", d.texto, "ERROR"); this.destello("rojo"); break;
       case "memoria": mostrarMemoria(d.recuerdos); break;
       case "mapa": mapaHUD.mostrar(d); break;
+      case "interfaz": ejecutarOrden(d.accion); break;
+      case "agenda": agendaHUD.refrescar(); break; // Jarvis ha cambiado algo por voz
       case "salir": this.ponerEstado("apagado", this.modo, this.voz); break;
     }
   },
@@ -130,6 +132,32 @@ window.hud = hud; // Python llama a window.hud.eventos(...)
 
 function marcar(accion, activo) {
   document.querySelector(`[data-accion="${accion}"]`)?.classList.toggle("activo", activo);
+}
+
+/** Muestra u oculta el chat de texto (sin argumento: lo alterna). */
+function ponerChat(visible = $("#hud").classList.contains("sin-chat")) {
+  $("#hud").classList.toggle("sin-chat", !visible);
+  marcar("chat", visible);
+}
+
+/**
+ * Órdenes de pantalla que llegan por VOZ ("cierra el chat" -> controlar_interfaz).
+ * Un objeto que asocia cada nombre con una función: más claro que un switch largo.
+ */
+const ORDENES = {
+  abrir_chat: () => ponerChat(true),
+  cerrar_chat: () => ponerChat(false),
+  abrir_mapa: () => { mapaHUD.fijado = true; mapaHUD.abrir(); },
+  cerrar_mapa: () => mapaHUD.cerrar(),
+  activar_relieve: () => { mapaHUD.abrir(); mapaHUD.ponerRelieve(true); },
+  desactivar_relieve: () => { mapaHUD.abrir(); mapaHUD.ponerRelieve(false); },
+  abrir_calendario: () => agendaHUD.abrir("calendario"),
+  abrir_tablero: () => agendaHUD.abrir("tablero"),
+  cerrar_agenda: () => agendaHUD.cerrar(),
+};
+
+function ejecutarOrden(accion) {
+  (ORDENES[accion] || (() => console.warn("Orden desconocida:", accion)))();
 }
 
 // ==========================================================================
@@ -383,6 +411,8 @@ const ACCIONES = {
   voz: () => api()?.alternar_voz(),
   memoria: () => api()?.pedir_memoria(),
   mapa: () => mapaHUD.alternar(), // el mapa es solo de la interfaz: no hace falta Python
+  chat: () => ponerChat(),
+  agenda: () => agendaHUD.alternar(),
   interrumpir: () => api()?.interrumpir(),
   apagar: () => api()?.salir(),
 };
@@ -399,8 +429,14 @@ function prepararControles() {
   });
   document.addEventListener("keydown", (evento) => {
     const escribiendo = document.activeElement === $("#texto");
-    if (evento.key === "Escape") ACCIONES.interrumpir();
-    else if (evento.key === " " && !escribiendo) { evento.preventDefault(); ACCIONES.escuchar(); }
+    // ¿Se está escribiendo en CUALQUIER campo? (chat, calendario, tablero...)
+    const enCampo = ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName);
+    if (evento.key === "Escape") {
+      // Esc cierra primero las ventanas abiertas; si no hay ninguna, interrumpe
+      if (agendaHUD.visible()) agendaHUD.cerrar();
+      else if (!$("#capa-memoria").classList.contains("oculto")) $("#capa-memoria").classList.add("oculto");
+      else ACCIONES.interrumpir();
+    } else if (evento.key === " " && !escribiendo && !enCampo) { evento.preventDefault(); ACCIONES.escuchar(); }
   });
 }
 
@@ -421,6 +457,7 @@ async function iniciar(api_) {
 ajustarLienzo();
 prepararControles();
 prepararMemoria();
+agendaHUD.preparar();
 actualizarReloj();
 setInterval(actualizarReloj, 1000);
 requestAnimationFrame(dibujar);
@@ -476,7 +513,29 @@ function crearDemo() {
   }
   // Con ?demo=quieta en la URL, la demo no reproduce su guion (útil para probar cosas a mano)
   if (!location.search.includes("demo=quieta")) guion();
+
+  // Una agenda de mentira, en memoria, para que el calendario y el tablero funcionen en la demo
+  const hoy = new Date();
+  const dia = (n) => iso(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + n));
+  let siguiente = 100;
+  const demo = {
+    eventos: [{ id: 1, titulo: "Dentista", fecha: dia(3), hora: "17:00" },
+              { id: 2, titulo: "Cumpleaños de Laura", fecha: dia(8), hora: null }],
+    sprints: [{ id: 1, nombre: "Sprint 1", inicio: dia(-4), fin: dia(10) }],
+    tareas: [{ id: 1, titulo: "Diseñar el HUD", estado: "hecha", sprint_id: 1 },
+             { id: 2, titulo: "Añadir el mapa 3D", estado: "en_curso", sprint_id: 1 },
+             { id: 3, titulo: "Grabar la demo para el portfolio", estado: "pendiente", sprint_id: 1 }],
+  };
   return {
+    agenda_mes: async (a, m) => demo.eventos.filter((e) => e.fecha.startsWith(`${a}-${String(m).padStart(2, "0")}`)),
+    agenda_crear_evento: async (titulo, fecha, hora) => demo.eventos.push({ id: siguiente++, titulo, fecha, hora: hora || null }),
+    agenda_borrar_evento: async (id) => { demo.eventos = demo.eventos.filter((e) => e.id !== id); },
+    tablero: async (s) => { const sp = s ?? 1; return { sprints: demo.sprints, sprint: sp, tareas: demo.tareas.filter((t) => (t.sprint_id || 0) === sp) }; },
+    tablero_crear_tarea: async (titulo, s) => demo.tareas.push({ id: siguiente++, titulo, estado: "pendiente", sprint_id: s || null }),
+    tablero_mover_tarea: async (id, estado) => { demo.tareas.find((t) => t.id === id).estado = estado; },
+    tablero_borrar_tarea: async (id) => { demo.tareas = demo.tareas.filter((t) => t.id !== id); },
+    tablero_crear_sprint: async (nombre, inicio, fin) => { const id = siguiente++; demo.sprints.push({ id, nombre, inicio, fin }); return id; },
+    tablero_borrar_sprint: async (id) => { demo.sprints = demo.sprints.filter((s) => s.id !== id); },
     listo: async () => ({ nombre: "Asistente", version: "demo", palabra: "Hey Jarvis" }),
     sistema: async () => ({ cpu: 12 + Math.random() * 25, ram: 48 + Math.random() * 6 }),
     tiempo: async () => ({ lugar: "Zaragoza", temperatura: 9, cielo: "parcialmente nublado", minima: 3, maxima: 12, lluvia: 0 }),

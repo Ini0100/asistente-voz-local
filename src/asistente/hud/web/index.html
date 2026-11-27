@@ -72,6 +72,7 @@
       <!-- El mapa ocupa el centro cuando se muestra un lugar; el núcleo se hace pequeño -->
       <div class="marco-mapa">
         <div id="mapa"></div>
+        <button class="mapa-boton activo" id="boton-relieve" title="Activar o desactivar el relieve 3D">RELIEVE 3D</button>
         <div class="mapa-ficha">
           <span class="mapa-lugar" id="mapa-lugar">MAPA GLOBAL</span>
           <span class="mapa-detalle" id="mapa-detalle">Datos: OpenStreetMap · OpenFreeMap</span>
@@ -116,6 +117,14 @@
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>
         <span>Mapa</span>
       </button>
+      <button class="boton activo" data-accion="chat" title="Mostrar u ocultar el chat de texto">
+        <svg viewBox="0 0 24 24"><path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg>
+        <span>Chat</span>
+      </button>
+      <button class="boton" data-accion="agenda" title="Calendario y tablero de tareas">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="1"/><path d="M3 10h18M8 3v4M16 3v4M7 14h3M7 17h3M13 14h4"/></svg>
+        <span>Agenda</span>
+      </button>
       <button class="boton" data-accion="memoria" title="Ver la memoria">
         <svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>
         <span>Memoria</span>
@@ -143,8 +152,73 @@
     </section>
   </div>
 
+  <!-- ============================== Agenda: calendario y tablero de tareas -->
+  <div class="capa oculto" id="capa-agenda">
+    <section class="panel ventana ventana-agenda">
+      <div class="pestanas">
+        <button class="pestana activa" data-pestana="calendario">Calendario</button>
+        <button class="pestana" data-pestana="tablero">Tablero de tareas</button>
+        <button class="accion" id="cerrar-agenda">Cerrar</button>
+      </div>
+
+      <!-- Calendario: el mes a la izquierda, el día elegido a la derecha -->
+      <div class="vista" id="vista-calendario">
+        <div class="calendario">
+          <div class="cal-cabecera">
+            <button class="accion mini" id="mes-anterior" aria-label="Mes anterior">◀</button>
+            <span id="mes-titulo"></span>
+            <button class="accion mini" id="mes-siguiente" aria-label="Mes siguiente">▶</button>
+          </div>
+          <div class="cal-semana"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+          <div class="cal-rejilla" id="cal-rejilla"></div>
+        </div>
+        <div class="cal-dia">
+          <h3 id="dia-titulo"></h3>
+          <ul class="lista" id="dia-eventos"></ul>
+          <form class="formulario" id="form-evento" autocomplete="off">
+            <input id="evento-titulo" placeholder="Nuevo evento en este día...">
+            <input id="evento-hora" type="time" title="Hora (opcional)">
+            <button class="accion" type="submit">Añadir</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Tablero: tres columnas; las tarjetas se arrastran entre ellas -->
+      <div class="vista oculto" id="vista-tablero">
+        <div class="tablero-cabecera">
+          <select id="sprint-selector" title="Sprint"></select>
+          <button class="accion mini peligro" id="borrar-sprint">Borrar sprint</button>
+          <form class="formulario" id="form-sprint" autocomplete="off">
+            <input id="sprint-nombre" placeholder="Nuevo sprint...">
+            <input id="sprint-inicio" type="date" title="Inicio">
+            <input id="sprint-fin" type="date" title="Fin">
+            <button class="accion" type="submit">Crear</button>
+          </form>
+        </div>
+        <div class="columnas-tablero">
+          <div class="columna-tablero" data-estado="pendiente">
+            <h3>Por hacer <span class="contador"></span></h3>
+            <div class="tarjetas"></div>
+            <form class="formulario" id="form-tarea" autocomplete="off">
+              <input id="tarea-titulo" placeholder="+ Añadir tarea">
+            </form>
+          </div>
+          <div class="columna-tablero" data-estado="en_curso">
+            <h3>En curso <span class="contador"></span></h3>
+            <div class="tarjetas"></div>
+          </div>
+          <div class="columna-tablero" data-estado="hecha">
+            <h3>Hecho <span class="contador"></span></h3>
+            <div class="tarjetas"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
   <script src="vendor/maplibre/maplibre-gl.js"></script>
   <script src="mapa.js"></script>
+  <script src="agenda.js"></script>
   <script src="hud.js"></script>
 </body>
 </html>

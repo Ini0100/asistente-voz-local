@@ -15,6 +15,10 @@ holográfica de diseño propio, palabra de activación, herramientas y memoria a
 - **Recuerda**: memoria a largo plazo con búsqueda por significado (embeddings + RAG).
 - **Interfaz HUD**: ventana de escritorio con el núcleo animado según su estado, datos del
   sistema, clima, temporizadores y registro de la conversación.
+- **Agenda**: calendario de eventos y tablero de tareas por sprints (estilo Trello, con
+  arrastrar y soltar). Por voz: "apunta el dentista el viernes a las cinco", "crea una tarea
+  para…", "marca la tarea X como hecha". Todo en local (`data/agenda.db`).
+- **Pantalla por voz**: "cierra el chat", "quita el relieve", "abre el tablero"…
 - **Mapa holográfico**: "Enséñame dónde está Tokio" y el HUD vuela hasta allí sobre un mapa
   del mundo con estilo propio: globo 3D al alejarse, relieve del terreno y edificios en 3D.
 

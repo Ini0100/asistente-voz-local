@@ -18,9 +18,11 @@ import time
 from collections import defaultdict
 from dataclasses import replace
 
+from asistente.agenda import Agenda
 from asistente.cerebro import Cerebro
 from asistente.config import cargar_config
 from asistente.herramientas import REGISTRO, configurar_herramientas
+from asistente.herramientas.agenda import configurar_agenda
 from asistente.herramientas.recuerdos import configurar_recuerdos
 from asistente.memoria import Embebedor, Memoria
 
@@ -54,6 +56,16 @@ CASOS: list[tuple[str, str | None]] = [
     ("Enséñame dónde está Tokio", "mostrar_en_mapa"),
     ("Muéstrame Francia en el mapa", "mostrar_en_mapa"),
     ("¿Dónde está la Torre Eiffel?", "mostrar_en_mapa"),
+    # --- Pantalla
+    ("Cierra el chat", "controlar_interfaz"),
+    ("Quita el relieve del mapa", "controlar_interfaz"),
+    ("Abre el tablero de tareas", "controlar_interfaz"),
+    # --- Agenda
+    ("Apunta que el viernes tengo dentista a las cinco", "crear_evento"),
+    ("Anota el cumpleaños de Laura el 15 de diciembre", "crear_evento"),
+    ("¿Qué tengo esta semana?", "consultar_agenda"),
+    ("Crea una tarea para diseñar el logo", "crear_tarea"),
+    ("Marca la tarea del logo como hecha", "mover_tarea"),
     # --- Memoria
     ("Recuerda que mi color favorito es el azul", "recordar_dato"),
     ("Apunta que mi perro se llama Toby", "recordar_dato"),
@@ -82,6 +94,7 @@ def main() -> None:
     # Memoria temporal en RAM: solo hace falta para registrar sus herramientas
     embebedor = Embebedor(config.memoria.modelo_embeddings)
     configurar_recuerdos(REGISTRO, Memoria(":memory:", embebedor.documentos, embebedor.consulta))
+    configurar_agenda(REGISTRO, Agenda(":memory:"))  # agenda temporal: no toca la tuya
     cerebro = Cerebro(llm, "", herramientas=REGISTRO, ciudad=config.herramientas.ciudad)
     cerebro.precalentar()
 

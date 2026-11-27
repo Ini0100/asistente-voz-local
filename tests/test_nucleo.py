@@ -241,6 +241,29 @@ def test_borrar_todo_tras_confirmar_en_la_interfaz(crear):
     assert c.memoria.recuerdos == {}
 
 
+def test_orden_de_pantalla_sin_pasar_por_el_modelo(crear):
+    asistente, eventos, c = crear(voz=False)
+    asistente.con_pantalla = True
+
+    asistente.enviar_texto("Cierra el chat")
+    asistente._paso()
+
+    assert ("interfaz", {"accion": "cerrar_chat"}) in eventos
+    assert ("mensaje", {"texto": "Chat plegado."}) in eventos
+    assert c.cerebro.preguntas == []  # el modelo ni se ha enterado
+
+
+def test_sin_pantalla_las_ordenes_van_al_modelo(crear):
+    """En la terminal no hay chat que cerrar: lo atiende el modelo (y dirá que no puede)."""
+    asistente, eventos, c = crear(voz=False)
+
+    asistente.enviar_texto("Cierra el chat")
+    asistente._paso()
+
+    assert c.cerebro.preguntas == ["Cierra el chat"]
+    assert not any(t == "interfaz" for t, _ in eventos)
+
+
 def test_ejecutar_en_segundo_plano_y_salir(crear):
     """El ciclo completo con hilos, como lo usa el HUD."""
     asistente, eventos, _ = crear(voz=False)

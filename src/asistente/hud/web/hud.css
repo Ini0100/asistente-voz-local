@@ -97,6 +97,13 @@ body::after {
 .panel h2::before { content: "◢ "; opacity: 0.7; }
 
 .columna { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+
+/* Chat plegado: la tercera columna mide 0 y el centro (núcleo/mapa) gana el espacio.
+   grid-template-columns se puede animar: el cambio es suave, no de golpe. */
+.hud { transition: grid-template-columns 0.35s ease; }
+.hud.sin-chat { grid-template-columns: minmax(240px, 300px) 1fr 0; }
+.hud.sin-chat .derecha { opacity: 0; pointer-events: none; overflow: hidden; }
+.derecha { transition: opacity 0.25s ease; min-width: 0; }
 .izquierda { grid-area: izquierda; }
 .derecha { grid-area: derecha; }
 .crece { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -218,6 +225,22 @@ body::after {
   border-left: 2px solid var(--cian);
   pointer-events: none;
 }
+.mapa-boton {
+  position: absolute;
+  top: 16px; right: 16px;
+  z-index: 2;
+  padding: 6px 12px;
+  background: rgba(2, 11, 20, 0.8);
+  border: 1px solid var(--cian-medio);
+  color: var(--texto-tenue);
+  font: 10px var(--fuente);
+  letter-spacing: 0.2em;
+  cursor: pointer;
+}
+.mapa-boton::before { content: "○ "; }
+.mapa-boton.activo { color: var(--cian); box-shadow: 0 0 12px var(--cian-tenue); }
+.mapa-boton.activo::before { content: "● "; }
+.mapa-boton:hover { border-color: var(--cian); }
 .mapa-lugar { font-size: 18px; letter-spacing: 0.3em; color: var(--cian); text-shadow: 0 0 12px var(--cian-medio); }
 .mapa-detalle { font-family: var(--mono); font-size: 11px; color: var(--texto-tenue); margin-top: 2px; }
 
@@ -312,6 +335,78 @@ body::after {
 .accion.peligro { border-color: var(--rojo); color: var(--rojo); }
 .accion.peligro:hover { background: rgba(255, 77, 106, 0.15); }
 .accion.mini { padding: 2px 8px; font-size: 9px; }
+
+/* ------------------------------------------------------------------ Agenda */
+.ventana-agenda { width: min(1100px, 94vw); height: min(680px, 86vh); max-height: none; }
+.pestanas { display: flex; gap: 6px; margin-bottom: 14px; border-bottom: 1px solid var(--cian-tenue); }
+.pestana {
+  padding: 8px 16px; background: none; border: none; border-bottom: 2px solid transparent;
+  color: var(--texto-tenue); font: 12px var(--fuente); letter-spacing: 0.2em; text-transform: uppercase; cursor: pointer;
+}
+.pestana.activa { color: var(--cian); border-bottom-color: var(--cian); }
+.pestanas .accion { margin-left: auto; margin-bottom: 6px; }
+.vista { flex: 1; min-height: 0; }
+.vista.oculto { display: none; }
+.formulario { display: flex; gap: 6px; margin-top: 10px; }
+.formulario input, .formulario select, #sprint-selector {
+  flex: 1; min-width: 0; padding: 7px 9px;
+  background: rgba(62, 232, 255, 0.05); border: 1px solid var(--cian-tenue);
+  color: var(--texto); font: 13px var(--fuente); outline: none; color-scheme: dark;
+}
+.formulario input:focus { border-color: var(--cian); }
+
+/* Calendario */
+/* :not(.oculto) es imprescindible: una regla con #id "pesa" más (especificidad) que
+   .vista.oculto { display: none }, y sin esto el calendario seguía visible en el tablero */
+#vista-calendario:not(.oculto) { display: grid; grid-template-columns: 1.4fr 1fr; gap: 20px; }
+.cal-cabecera { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+#mes-titulo { font-size: 16px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--cian); }
+.cal-semana, .cal-rejilla { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-semana span { text-align: center; font-size: 10px; letter-spacing: 0.2em; color: var(--texto-tenue); padding-bottom: 4px; }
+.cal-celda {
+  aspect-ratio: 1.25; padding: 5px; text-align: left; cursor: pointer;
+  background: rgba(62, 232, 255, 0.03); border: 1px solid var(--cian-tenue);
+  color: var(--texto); font: 13px var(--mono); display: flex; flex-direction: column; justify-content: space-between;
+}
+.cal-celda:hover { border-color: var(--cian-medio); }
+.cal-celda.fuera { opacity: 0.3; }
+.cal-celda.hoy { border-color: var(--cian); color: var(--cian); box-shadow: inset 0 0 12px var(--cian-tenue); }
+.cal-celda.elegida { background: var(--cian-tenue); border-color: var(--cian); }
+.puntos { display: flex; gap: 3px; flex-wrap: wrap; }
+.puntos i { width: 6px; height: 6px; border-radius: 50%; background: var(--ambar); box-shadow: 0 0 6px var(--ambar); }
+.cal-dia { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--cian-tenue); padding-left: 20px; }
+.cal-dia h3 { margin: 0 0 10px; font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--cian); font-weight: 600; }
+.cal-dia .lista { flex: 1; }
+.cal-dia .hora { font-family: var(--mono); color: var(--ambar); margin-right: 8px; }
+
+/* Tablero */
+#vista-tablero:not(.oculto) { display: flex; flex-direction: column; }
+.tablero-cabecera { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
+.tablero-cabecera #sprint-selector { flex: 0 0 240px; }
+.tablero-cabecera .formulario { margin: 0 0 0 auto; flex: 0 1 520px; }
+.columnas-tablero { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.columna-tablero {
+  display: flex; flex-direction: column; min-height: 0; padding: 10px;
+  background: rgba(62, 232, 255, 0.03); border: 1px solid var(--cian-tenue); transition: border-color 0.2s, background 0.2s;
+}
+.columna-tablero.encima { border-color: var(--cian); background: var(--cian-tenue); } /* al arrastrar encima */
+.columna-tablero h3 { margin: 0 0 10px; font-size: 11px; letter-spacing: 0.25em; text-transform: uppercase; color: var(--cian); font-weight: 600; }
+.contador { color: var(--texto-tenue); font-family: var(--mono); }
+.tarjetas { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.tarjeta {
+  padding: 10px 12px; cursor: grab; font-size: 13px; line-height: 1.35;
+  background: rgba(4, 22, 34, 0.9); border: 1px solid var(--cian-tenue); border-left: 3px solid var(--cian);
+  display: flex; align-items: flex-start; gap: 8px;
+}
+.tarjeta:active { cursor: grabbing; }
+.tarjeta.arrastrando { opacity: 0.4; }
+.tarjeta span { flex: 1; user-select: text; }
+.tarjeta button { background: none; border: none; color: var(--texto-tenue); cursor: pointer; font-size: 12px; padding: 0 2px; }
+.tarjeta button:hover { color: var(--cian); }
+.tarjeta button.borrar:hover { color: var(--rojo); }
+.columna-tablero[data-estado="en_curso"] .tarjeta { border-left-color: var(--ambar); }
+.columna-tablero[data-estado="hecha"] .tarjeta { border-left-color: #4dff9a; opacity: 0.75; }
+.columna-tablero[data-estado="hecha"] .tarjeta span { text-decoration: line-through; }
 
 /* ------------------------------------------------------------------ Destellos y animaciones */
 .hud.destello-rojo .panel { border-color: var(--rojo); }

@@ -186,10 +186,17 @@ class Cerebro:
     def _ventana_enrutador(self, inicio_turno: int) -> list[dict[str, Any]]:
         """Lo que ve el enrutador: el último intercambio anterior + el turno actual.
 
-        Medido (16 preguntas de seguimiento y de memoria):
+        Medido en la Fase 7 (16 preguntas de seguimiento y de memoria):
             historial completo:     12/16  ("¿qué sabes de mí?" -> responde sin herramienta)
             último intercambio:     16/16
             sin historial:           8/16  ("¿y mañana?" -> no sabe de qué se hablaba)
+        Medido después, contando la lista EXACTA de herramientas (24 casos):
+            último intercambio:     19/24  <- el mejor
+            solo pregunta anterior: 12/24  (¡REPITE la acción anterior! duplicaba tareas,
+                                            y hasta "Gracias" ejecutaba herramientas)
+            sin historial:          16/24
+        Su punto débil ("Cierra el chat" -> "Abre el chat") lo resuelven las reglas de
+        ordenes.py, que se aplican antes de llegar aquí.
         """
         anteriores = [
             m

@@ -14,13 +14,16 @@ import logging
 import queue
 import threading
 import time
+from datetime import date
 from pathlib import Path
 
 import psutil
 import webview
 
 from asistente import __version__
+from asistente.agenda import como_diccionario
 from asistente.config import Config, cargar_config
+from asistente.fechas import interpretar_hora
 
 # Estos imports van AQUÍ arriba (en el hilo principal) a propósito: cuando
 # estaban dentro de las funciones, JavaScript pedía el clima y los
@@ -47,7 +50,8 @@ class PuenteHUD:
 
     def __init__(self, config: Config):
         self._config = config
-        self._asistente = Asistente(config, self._al_evento)
+        # con_pantalla=True: aquí sí se pueden obedecer órdenes como "cierra el chat"
+        self._asistente = Asistente(config, self._al_evento, con_pantalla=True)
         self._eventos: queue.Queue[tuple[str, dict]] = queue.Queue()
         self._pagina_lista = threading.Event()
         self._ventana: webview.Window | None = None
@@ -110,6 +114,66 @@ class PuenteHUD:
 
     def salir(self) -> None:
         self._asistente.detener()
+
+    # ------------------------------------------------------------ Agenda (calendario)
+    # La agenda es segura entre hilos, así que la usamos directamente (sin la cola).
+    def agenda_mes(self, ano: int, mes: int) -> list[dict]:
+        if (agenda := self._asistente.agenda) is None:
+            return []
+        return [como_diccionario(e) for e in agenda.eventos_del_mes(int(ano), int(mes))]
+
+    def agenda_crear_evento(self, titulo: str, fecha: str, hora: str = "") -> bool:
+        agenda = self._asistente.agenda
+        if agenda is None or not titulo.strip():
+            return False
+        hora_ok = interpretar_hora(hora) if hora else None  # "18:30" del formulario
+        agenda.crear_evento(titulo, date.fromisoformat(fecha), hora_ok)
+        return True
+
+    def agenda_borrar_evento(self, id_evento: int) -> None:
+        if (agenda := self._asistente.agenda) is not None:
+            agenda.borrar_evento(int(id_evento))
+
+    # ------------------------------------------------------------ Agenda (tablero)
+    def tablero(self, sprint_id: int | None = None) -> dict:
+        """Todo lo que necesita el tablero: sprints, el elegido y sus tareas.
+
+        sprint_id: None = el sprint actual; 0 = las tareas sin sprint.
+        """
+        agenda = self._asistente.agenda
+        if agenda is None:
+            return {"sprints": [], "sprint": 0, "tareas": []}
+        if sprint_id is None:
+            actual = agenda.sprint_actual(date.today())
+            sprint_id = actual.id if actual else 0
+        return {
+            "sprints": [como_diccionario(s) for s in agenda.sprints()],
+            "sprint": sprint_id,
+            "tareas": [como_diccionario(t) for t in agenda.tareas(sprint_id or None)],
+        }
+
+    def tablero_crear_tarea(self, titulo: str, sprint_id: int = 0, descripcion: str = "") -> None:
+        if (agenda := self._asistente.agenda) is not None and titulo.strip():
+            agenda.crear_tarea(titulo, int(sprint_id) or None, descripcion)
+
+    def tablero_mover_tarea(self, id_tarea: int, estado: str) -> None:
+        if (agenda := self._asistente.agenda) is not None:
+            agenda.mover_tarea(int(id_tarea), estado)
+
+    def tablero_borrar_tarea(self, id_tarea: int) -> None:
+        if (agenda := self._asistente.agenda) is not None:
+            agenda.borrar_tarea(int(id_tarea))
+
+    def tablero_crear_sprint(self, nombre: str, inicio: str = "", fin: str = "") -> int:
+        agenda = self._asistente.agenda
+        if agenda is None or not nombre.strip():
+            return 0
+        a_fecha = lambda texto: date.fromisoformat(texto) if texto else None  # noqa: E731
+        return agenda.crear_sprint(nombre, a_fecha(inicio), a_fecha(fin)).id
+
+    def tablero_borrar_sprint(self, id_sprint: int) -> None:
+        if (agenda := self._asistente.agenda) is not None:
+            agenda.borrar_sprint(int(id_sprint))
 
     # ============================================================ Python -> JavaScript
     def _al_evento(self, tipo: str, datos: dict) -> None:

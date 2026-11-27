@@ -320,6 +320,8 @@ def test_no_corrige_si_la_accion_se_hizo_de_verdad():
 
 
 def test_enrutador_ve_solo_el_ultimo_intercambio():
+    """Pregunta Y respuesta anteriores. Medido: con solo la pregunta anterior, el
+    enrutador REPETÍA la acción anterior (duplicaba tareas)."""
     pasos = [["a"], ["Uno."], ["b"], ["Dos."], ["c"], ["Tres."]]
     cliente = ClienteGuion(*pasos)
     cerebro = Cerebro(CONFIG, "x", cliente=cliente, herramientas=registro_de_prueba())

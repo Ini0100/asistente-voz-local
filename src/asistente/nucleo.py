@@ -29,6 +29,8 @@ Eventos que emite (tipo -> datos):
     error             {texto}                     algo ha fallado
     memoria           {recuerdos: [{id, texto, fecha}]}
     mapa              {lugar, detalle, lat, lon, zoom}   mostrar un lugar en el mapa
+    interfaz          {accion}                    orden de pantalla ("cerrar_chat"...)
+    agenda            {}                          el calendario o el tablero han cambiado
     salir             {}                          el asistente se ha apagado
 """
 
@@ -48,6 +50,7 @@ from asistente.comandos import Comando, interpretar_comando
 from asistente.config import Config, cargar_personalidad
 from asistente.contexto import saludo
 from asistente.frases import DivisorFrases
+from asistente.ordenes import interpretar_orden_pantalla
 
 log = logging.getLogger(__name__)
 
@@ -90,12 +93,21 @@ class Componentes:
     detector_palabra: Any
     locutor: Any
     memoria: Any = None
+    agenda: Any = None
     sonar: Callable[[str], None] = lambda nombre: None  # "activacion" o "reposo"
 
 
 class Asistente:
-    def __init__(self, config: Config, al_evento: AlEvento, componentes: Componentes | None = None):
+    def __init__(
+        self,
+        config: Config,
+        al_evento: AlEvento,
+        componentes: Componentes | None = None,
+        con_pantalla: bool = False,
+    ):
+        """con_pantalla: True si la interfaz es el HUD (puede abrir chat, mapa, agenda...)."""
         self.config = config
+        self.con_pantalla = con_pantalla
         self._al_evento = al_evento
         self.c = componentes  # se crean en iniciar() si no nos los dan
         self._entradas: queue.Queue[tuple[str, str]] = queue.Queue()
@@ -132,6 +144,14 @@ class Asistente:
         self._cancelar.set()
 
     @property
+    def agenda(self):
+        """La agenda (calendario y tablero), o None si aún no ha arrancado.
+
+        El HUD la usa directamente desde sus hilos: es segura entre hilos (cerrojo).
+        """
+        return self.c.agenda if self.c is not None else None
+
+    @property
     def activo(self) -> bool:
         return not self._parar.is_set()
 
@@ -139,7 +159,13 @@ class Asistente:
         """Carga todos los modelos (tarda unos segundos). Lanza ErrorArranque si falla."""
         if self.c is None:
             self.c = self._crear_componentes()
-        from asistente.herramientas import TEMPORIZADORES, mapa
+        from asistente.herramientas import TEMPORIZADORES, interfaz, mapa
+
+        # Órdenes de pantalla ("cierra el chat"): solo si hay pantalla. En la terminal
+        # queda en None y la herramienta responde que no puede (en vez de fingir).
+        interfaz.al_ordenar = (
+            (lambda accion: self._emitir("interfaz", accion=accion)) if self.con_pantalla else None
+        )
 
         TEMPORIZADORES.al_sonar = self._al_sonar_temporizador
         # La herramienta del mapa no sabe que existe un HUD: solo avisa al núcleo,
@@ -307,6 +333,10 @@ class Asistente:
                 self._emitir_memoria()
             case Comando(nombre="olvidar", argumento=arg):
                 self._olvidar(arg)
+            case None if self.con_pantalla and (orden := interpretar_orden_pantalla(texto)):
+                # Orden de pantalla ("cierra el chat"): por REGLAS, sin pasar por el
+                # modelo. Al instante y sin errores (ver ordenes.py).
+                self._obedecer_orden_pantalla(orden)
             case None:
                 self._responder(texto)
 
@@ -342,6 +372,13 @@ class Asistente:
                 self._cancelar.clear()
                 self._emitir("info", texto="Interrumpido")
             self._emitir("respuesta_fin")
+
+    def _obedecer_orden_pantalla(self, orden: str) -> None:
+        from asistente.herramientas.interfaz import CONFIRMACIONES
+
+        self._emitir("interfaz", accion=orden)
+        self._emitir("mensaje", texto=CONFIRMACIONES[orden])
+        self._decir_y_esperar(CONFIRMACIONES[orden])
 
     def _esperar_locutor(self) -> None:
         while self.c.locutor.hablando() and not self._cancelar.is_set():
@@ -444,8 +481,10 @@ class Asistente:
     def _crear_componentes(self) -> Componentes:
         """Crea las piezas reales. Los import van aquí para que los tests no los paguen."""
         from asistente.activacion import DetectorPalabra
+        from asistente.agenda import Agenda
         from asistente.cerebro import Cerebro
         from asistente.herramientas import REGISTRO, configurar_herramientas
+        from asistente.herramientas.agenda import configurar_agenda
         from asistente.herramientas.recuerdos import configurar_recuerdos
         from asistente.locutor import Locutor
         from asistente.memoria import Embebedor, Memoria
@@ -461,6 +500,9 @@ class Asistente:
             embebedor = Embebedor(cfg.memoria.modelo_embeddings)
             memoria = Memoria(cfg.memoria.ruta_absoluta, embebedor.documentos, embebedor.consulta)
             configurar_recuerdos(REGISTRO, memoria)
+
+        agenda = Agenda()  # data/agenda.db
+        configurar_agenda(REGISTRO, agenda, al_cambiar=lambda: self._emitir("agenda"))
 
         cerebro = Cerebro(
             cfg.llm,
@@ -503,6 +545,7 @@ class Asistente:
             detector_palabra=detector_palabra,
             locutor=Locutor(voz),
             memoria=memoria,
+            agenda=agenda,
             sonar=lambda nombre: reproducir(sonidos[nombre]()),
         )
 
@@ -516,4 +559,6 @@ class Asistente:
         self.c.locutor.cerrar()
         if self.c.memoria is not None:
             self.c.memoria.cerrar()
+        if self.c.agenda is not None:
+            self.c.agenda.cerrar()
         self._emitir("salir")

@@ -120,6 +120,7 @@ const mapaHUD = {
   marcador: null,
   temporizador: null,
   fijado: false, // si lo abre el usuario con el botón, no se cierra solo
+  relieve: true, // relieve 3D (terreno + edificios) activado o en vista plana
 
   /** Crea el mapa la PRIMERA vez que hace falta (así no gasta red ni memoria antes). */
   asegurar() {
@@ -140,7 +141,33 @@ const mapaHUD = {
       attributionControl: { compact: true }, // los datos de OpenStreetMap exigen citar la fuente
     });
     this.mapa.on("error", (e) => console.warn("Mapa:", e.error?.message));
+    // Si el relieve se desactivó antes de crear el mapa, se aplica en cuanto cargue el estilo
+    this.mapa.once("load", () => { if (!this.relieve) this.ponerRelieve(false); });
+    document.querySelector("#boton-relieve").onclick = () => this.ponerRelieve(!this.relieve);
     return this.mapa;
+  },
+
+  /**
+   * Activa o desactiva el relieve 3D: terreno, sombreado y edificios con volumen.
+   * Sin relieve, el mapa queda plano y visto desde arriba (más ligero y más claro).
+   */
+  ponerRelieve(activar) {
+    this.relieve = activar;
+    document.querySelector("#boton-relieve").classList.toggle("activo", activar);
+    const mapa = this.mapa;
+    if (!mapa || !mapa.isStyleLoaded()) return; // se aplicará al cargar (ver asegurar)
+    mapa.setTerrain(activar ? { source: "relieve", exaggeration: 1.0 } : null);
+    const visibilidad = activar ? "visible" : "none";
+    mapa.setLayoutProperty("sombreado", "visibility", visibilidad);
+    mapa.setLayoutProperty("edificios-3d", "visibility", visibilidad);
+    // Al aplanar, la cámara se endereza; al volver al 3D, se inclina según el zoom
+    mapa.easeTo({ pitch: activar ? this.inclinacion(mapa.getZoom()) : 0, bearing: activar ? -20 : 0, duration: 900 });
+  },
+
+  /** Cuanto más cerca, más inclinada la cámara (solo con relieve). */
+  inclinacion(zoom) {
+    if (!this.relieve) return 0;
+    return zoom >= 13 ? 62 : zoom >= 9 ? 50 : 0;
   },
 
   visible() {
@@ -178,8 +205,8 @@ const mapaHUD = {
     if (!mapa) return;
     // Cámara: cuanto más cerca, más inclinada (pitch) para que se aprecie el 3D.
     // Con un país entero, desde arriba; con un monumento, casi a ras de suelo.
-    const pitch = sitio.zoom >= 13 ? 62 : sitio.zoom >= 9 ? 50 : 0;
-    const bearing = sitio.zoom >= 9 ? -20 : 0; // un ligero giro da más sensación de volumen
+    const pitch = this.inclinacion(sitio.zoom);
+    const bearing = pitch ? -20 : 0; // un ligero giro da más sensación de volumen
     // flyTo: animación de "vuelo" (aleja, se desplaza y acerca, como un dron)
     const destino = [sitio.lon, sitio.lat];
     mapa.flyTo({ center: destino, zoom: sitio.zoom, pitch, bearing, speed: 0.9, curve: 1.5, essential: true });
@@ -211,7 +238,7 @@ const mapaHUD = {
     const mapa = this.mapa;
     if (intento > 12) return; // nunca insistir para siempre
     // Primero, esperar a que haya llegado el relieve del destino (si no, la posición cambiaría)
-    if (mapa.queryTerrainElevation(destino) == null) {
+    if (this.relieve && mapa.queryTerrainElevation(destino) == null) {
       setTimeout(() => this.centrarMarcador(destino, intento + 1), 300);
       return;
     }
