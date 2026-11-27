@@ -40,6 +40,46 @@ _OBJETOS = {
 }
 
 
+# "Crea una tarea para preparar la presentación" -> crear_tarea("Preparar la presentación").
+# Medido en el ensayo de la demo: con "presentación", el modelo PREGUNTABA "¿para cuándo?"
+# en vez de crearla (0/4), igual que preguntaba la ciudad del tiempo. Frase predecible -> regla.
+_CREAR_TAREA = re.compile(
+    r"(?:crea|crear|creame|anade|anadir|apunta|apuntame|pon|ponme|nueva|agrega)"
+    r" (?:una |la |otra )?(?:nueva )?tarea(?: nueva)?(?: para| de| que sea|:)? (?P<titulo>.+)"
+)
+
+
+# "Marca la tarea de la presentación como hecha" -> mover_tarea("la presentación", "hecha").
+# Mismo motivo: en el ensayo, con "presentación", el modelo no usaba la herramienta.
+_MOVER_TAREA = re.compile(
+    r"(?:marca|marcar|pon|poner|pasa|pasar|mueve|mover) (?:la )?(?:tarea )?(?:de la |del |de )?"
+    r"(?P<tarea>.+?) (?:como|a|en) (?:la columna )?"
+    r"(?P<estado>hecha|hecho|terminada|completada|acabada|en curso|empezada|pendiente|por hacer)"
+)
+_ESTADO_DE = {
+    "hecha": "hecha", "hecho": "hecha", "terminada": "hecha", "completada": "hecha",
+    "acabada": "hecha", "en curso": "en_curso", "empezada": "en_curso",
+    "pendiente": "pendiente", "por hacer": "pendiente",
+}  # fmt: skip
+
+
+def interpretar_atajo(texto: str) -> tuple[str, dict] | None:
+    """Órdenes que ejecutan una herramienta directamente: (herramienta, argumentos) o None."""
+    limpio = texto.strip(" .,;:!¡?¿")
+    # quitar_tildes no cambia la longitud del texto: las posiciones del texto
+    # normalizado valen para el original, así el título conserva sus tildes
+    normalizado = quitar_tildes(limpio).lower()
+    # Primero la regla MÁS ESPECÍFICA: "Pon la tarea X como pendiente" también encaja
+    # con la de crear ("pon la tarea X"), pero solo la de mover exige "como + estado".
+    if m := _MOVER_TAREA.fullmatch(normalizado):
+        tarea = limpio[m.start("tarea") : m.end("tarea")]
+        return "mover_tarea", {"tarea": tarea, "estado": _ESTADO_DE[m["estado"]]}
+    if m := _CREAR_TAREA.fullmatch(normalizado):
+        titulo = limpio[m.start("titulo") :].strip()
+        return "crear_tarea", {"titulo": titulo[:1].upper() + titulo[1:]}
+    return None
+
+
 def interpretar_orden_pantalla(texto: str) -> str | None:
     """Devuelve la orden ("cerrar_chat"...) o None si el texto no es una orden de pantalla."""
     t = quitar_tildes(texto).lower().strip(" .,;:!¡?¿")

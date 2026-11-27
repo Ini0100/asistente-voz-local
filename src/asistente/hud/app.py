@@ -9,9 +9,11 @@ Hilos:
 Ejecútalo con:  asistente-hud   (o con el acceso directo del escritorio)
 """
 
+import ctypes
 import json
 import logging
 import queue
+import socket
 import threading
 import time
 from datetime import date
@@ -83,6 +85,10 @@ class PuenteHUD:
 
     def conversacion(self) -> None:
         self._asistente.enviar_texto("/conversacion")
+
+    def borrar_conversacion(self) -> None:
+        """Botón "Borrar" del chat: olvida la conversación actual (no la memoria)."""
+        self._asistente.enviar_texto("/reset")
 
     def pedir_memoria(self) -> None:
         self._asistente.pedir_memoria()
@@ -210,13 +216,22 @@ class PuenteHUD:
         self._ventana = ventana
         threading.Thread(target=self._repartir_eventos, daemon=True, name="repartidor").start()
         self._pagina_lista.wait(timeout=30)  # esperamos a que la página llame a listo()
+        self._iniciar_asistente()
+
+    def _iniciar_asistente(self) -> None:
         try:
             self._asistente.iniciar()
         except ErrorArranque as error:
-            self._al_evento("error", {"texto": str(error)})
-            self._al_evento("estado", {"estado": "apagado", "modo": "manual", "voz": False})
+            log.warning("No se pudo arrancar: %s", error)
+            # La página muestra una pantalla con el problema y un botón "Reintentar"
+            self._al_evento("error_arranque", {"texto": str(error)})
             return
+        self._al_evento("arrancado", {})
         self._asistente.arrancar_en_segundo_plano()
+
+    def reintentar(self) -> None:
+        """Botón "Reintentar" de la pantalla de error (p. ej. tras abrir Ollama)."""
+        threading.Thread(target=self._iniciar_asistente, daemon=True, name="reintento").start()
 
     def _al_cerrar(self) -> None:
         """Al cerrar la ventana con la X: apagamos el asistente ordenadamente."""
@@ -225,10 +240,37 @@ class PuenteHUD:
             self._asistente.esperar_fin(maximo=5)
 
 
+PUERTO_INSTANCIA = 47_653  # un puerto cualquiera, solo para saber si ya hay otro HUD
+
+
+def _reservar_instancia() -> socket.socket | None:
+    """Evita abrir el HUD dos veces (dos asistentes escuchando y hablando a la vez).
+
+    Truco clásico: "ocupar" un puerto de red local. Solo un programa puede ocuparlo:
+    si ya está cogido, es que hay otro HUD abierto. Al cerrarse el programa, el
+    sistema lo libera solo (aunque se cierre de golpe).
+    """
+    reserva = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        reserva.bind(("127.0.0.1", PUERTO_INSTANCIA))
+        return reserva
+    except OSError:
+        reserva.close()
+        return None
+
+
 def main() -> None:
     configurar_registros(consola=False)  # sin consola: todo va a data/asistente.log
     log.info("Arrancando el HUD")
     config = cargar_config()
+    reserva = _reservar_instancia()  # hay que GUARDARLA: si se libera, otro podría abrirse
+    if reserva is None:
+        log.info("Ya hay un HUD abierto: no se abre otro")
+        # Un cuadro de aviso nativo de Windows (sin consola, un print no se vería)
+        ctypes.windll.user32.MessageBoxW(
+            None, f"{config.nombre} ya está abierto.", config.nombre, 0x40
+        )
+        return
     puente = PuenteHUD(config)
     ventana = webview.create_window(
         f"{config.nombre} · HUD",
@@ -245,6 +287,8 @@ def main() -> None:
     except Exception:
         log.exception("El HUD se ha cerrado por un error")
         raise
+    finally:
+        reserva.close()
     log.info("HUD cerrado")
 
 

@@ -17,6 +17,11 @@ from asistente.comandos import Comando, interpretar_comando, quitar_tildes
         ("Reset", Comando("reset")),
         ("Reposo.", Comando("reposo")),
         ("/memoria", Comando("memoria")),
+        # Frases naturales para borrar la conversación
+        ("Borra la conversación.", Comando("reset")),
+        ("Empecemos de nuevo", Comando("reset")),
+        ("Nueva conversación", Comando("reset")),
+        ("borra la conversación de ayer sobre aviones", None),  # la frase debe ser exacta
         # Con argumento
         ("/olvidar 3", Comando("olvidar", "3")),
         ("Olvidar todo.", Comando("olvidar", "todo")),

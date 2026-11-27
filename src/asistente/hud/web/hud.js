@@ -54,7 +54,12 @@ const hud = {
       case "respuesta_trozo": this.trozo(d.texto); break;
       case "respuesta_fin": this.burbuja = null; break;
       case "mensaje": this.mensaje("asistente", d.texto); break;
-      case "herramienta": this.chip(`HERRAMIENTA · ${d.nombre}`); break;
+      case "herramienta":
+        this.chip(`HERRAMIENTA · ${d.nombre}`);
+        // El panel de temporizadores se refresca cada 3 s; si Jarvis acaba de tocar
+        // uno, lo refrescamos ya (medio segundo después, cuando ya está creado)
+        if (/temporizador|recordatorio/.test(d.nombre)) setTimeout(actualizarTemporizadores, 500);
+        break;
       case "recuerdos": this.chip(`MEMORIA · ${d.recuerdos.length}`, "memoria"); break;
       case "aviso": this.mensaje("aviso", d.texto, "AVISO"); this.destello("ambar"); break;
       case "info": this.mensaje("sistema", d.texto); break;
@@ -63,6 +68,15 @@ const hud = {
       case "mapa": mapaHUD.mostrar(d); break;
       case "interfaz": ejecutarOrden(d.accion); break;
       case "agenda": agendaHUD.refrescar(); break; // Jarvis ha cambiado algo por voz
+      case "conversacion_borrada": $("#mensajes").replaceChildren(); this.burbuja = null; break;
+      case "error_arranque":
+        $("#error-texto").textContent = d.texto;
+        $("#capa-error").classList.remove("oculto");
+        $("#reintentar").disabled = false;
+        $("#reintentar").textContent = "Reintentar";
+        this.ponerEstado("apagado", "manual", false);
+        break;
+      case "arrancado": $("#capa-error").classList.add("oculto"); break;
       case "salir": this.ponerEstado("apagado", this.modo, this.voz); break;
     }
   },
@@ -421,6 +435,13 @@ function prepararControles() {
   for (const boton of document.querySelectorAll("[data-accion]")) {
     boton.addEventListener("click", () => ACCIONES[boton.dataset.accion]());
   }
+  $("#borrar-conversacion").addEventListener("click", () => api()?.borrar_conversacion());
+  $("#reintentar").addEventListener("click", () => {
+    $("#reintentar").disabled = true; // evita varios reintentos a la vez
+    $("#reintentar").textContent = "Reintentando...";
+    hud.ponerEstado("cargando", "manual", false);
+    api()?.reintentar();
+  });
   $("#formulario").addEventListener("submit", (evento) => {
     evento.preventDefault(); // sin esto, el formulario recargaría la página
     const texto = $("#texto").value.trim();
@@ -543,6 +564,7 @@ function crearDemo() {
     pedir_memoria: async () => mostrarMemoria([{ id: 1, texto: "El usuario es alérgico a los frutos secos", fecha: "27/11/2026" }]),
     enviar_texto: async (t) => ev("usuario", { texto: t, voz: false }),
     escuchar: async () => {}, reposo: async () => {}, conversacion: async () => {}, alternar_voz: async () => {},
-    interrumpir: async () => {}, salir: async () => {}, borrar_recuerdo: async () => {}, borrar_toda_la_memoria: async () => {},
+    interrumpir: async () => {}, salir: async () => {},
+    borrar_conversacion: async () => { ev("conversacion_borrada"); ev("info", { texto: "Conversación borrada. Empezamos de cero." }); }, borrar_recuerdo: async () => {}, borrar_toda_la_memoria: async () => {},
   };
 }

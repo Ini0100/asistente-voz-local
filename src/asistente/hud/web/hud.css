@@ -97,6 +97,9 @@ body::after {
 .panel h2::before { content: "◢ "; opacity: 0.7; }
 
 .columna { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+.panel-titulo { display: flex; justify-content: space-between; align-items: center; }
+.panel-titulo h2 { margin-bottom: 12px; }
+.panel-titulo .accion { margin-bottom: 12px; }
 
 /* Chat plegado: la tercera columna mide 0 y el centro (núcleo/mapa) gana el espacio.
    grid-template-columns se puede animar: el cambio es suave, no de golpe. */
@@ -335,6 +338,12 @@ body::after {
 .accion.peligro { border-color: var(--rojo); color: var(--rojo); }
 .accion.peligro:hover { background: rgba(255, 77, 106, 0.15); }
 .accion.mini { padding: 2px 8px; font-size: 9px; }
+
+/* ------------------------------------------------------------------ Error al arrancar */
+.ventana-error { border-color: var(--rojo); }
+.ventana-error::before { background: linear-gradient(90deg, var(--rojo), transparent); }
+.ventana-error h2 { color: var(--rojo); }
+#error-texto { font-size: 15px; line-height: 1.6; user-select: text; white-space: pre-wrap; }
 
 /* ------------------------------------------------------------------ Agenda */
 .ventana-agenda { width: min(1100px, 94vw); height: min(680px, 86vh); max-height: none; }

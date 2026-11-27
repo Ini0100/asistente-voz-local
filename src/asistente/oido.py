@@ -35,6 +35,23 @@ def _nunca() -> bool:
     return False
 
 
+class ErrorMicrofono(Exception):
+    """No se puede usar el micrófono (desconectado, ocupado por otro programa...).
+
+    Una excepción PROPIA: así el núcleo puede reaccionar a "falla el micrófono"
+    sin capturar a ciegas cualquier error de cualquier sitio.
+    """
+
+
+def hay_microfono(microfono: int = -1) -> bool:
+    """¿Existe un micrófono utilizable? (el configurado, o el predeterminado)."""
+    try:
+        sd.query_devices(None if microfono < 0 else microfono, kind="input")
+        return True
+    except (sd.PortAudioError, ValueError):
+        return False
+
+
 class Grabadora:
     """Graba audio del micrófono."""
 
@@ -111,14 +128,19 @@ class Grabadora:
                     al_nivel(float(np.sqrt(np.mean((bloque / escala) ** 2))))
                 yield bloque
 
-        with sd.InputStream(
-            samplerate=FRECUENCIA,
-            channels=1,
-            dtype=tipo,
-            blocksize=tamano_bloque,
-            device=self.microfono,
-            callback=al_recibir_audio,
-        ):
+        try:
+            flujo = sd.InputStream(
+                samplerate=FRECUENCIA,
+                channels=1,
+                dtype=tipo,
+                blocksize=tamano_bloque,
+                device=self.microfono,
+                callback=al_recibir_audio,
+            )
+        except (sd.PortAudioError, ValueError) as error:
+            # "from error" encadena la causa original: aparece en el log para depurar
+            raise ErrorMicrofono(str(error)) from error
+        with flujo:
             yield bloques_del_microfono()
 
 

@@ -4,7 +4,8 @@ Asistente de voz inspirado en los asistentes de ciencia ficción, que funciona *
 sin APIs de pago y sin enviar tu voz ni tus datos a ningún servidor. Tiene una interfaz HUD
 holográfica de diseño propio, palabra de activación, herramientas y memoria a largo plazo.
 
-> 🚧 En desarrollo. Ver el [roadmap](docs/ROADMAP.md).
+> **Versión 1.0.0** · [Registro de cambios](CHANGELOG.md) · [Guía para demostraciones](docs/DEMO.md)
+> · [Roadmap y decisiones](docs/ROADMAP.md)
 
 ## Qué hace
 

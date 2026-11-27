@@ -31,6 +31,7 @@ Eventos que emite (tipo -> datos):
     mapa              {lugar, detalle, lat, lon, zoom}   mostrar un lugar en el mapa
     interfaz          {accion}                    orden de pantalla ("cerrar_chat"...)
     agenda            {}                          el calendario o el tablero han cambiado
+    conversacion_borrada {}                       se ha olvidado la conversación actual
     salir             {}                          el asistente se ha apagado
 """
 
@@ -50,7 +51,8 @@ from asistente.comandos import Comando, interpretar_comando
 from asistente.config import Config, cargar_personalidad
 from asistente.contexto import saludo
 from asistente.frases import DivisorFrases
-from asistente.ordenes import interpretar_orden_pantalla
+from asistente.oido import ErrorMicrofono, hay_microfono
+from asistente.ordenes import interpretar_atajo, interpretar_orden_pantalla
 
 log = logging.getLogger(__name__)
 
@@ -80,6 +82,18 @@ class Estado(Enum):
 
 class ErrorArranque(Exception):
     """No se ha podido arrancar (p. ej. Ollama no está abierto)."""
+
+
+def _explicar_error_ollama(mensaje: str, config: Config) -> str:
+    """Traduce los errores de Ollama más típicos a algo que se pueda solucionar."""
+    if "not found" in mensaje:  # p. ej.: model "gemma4:e2b" not found, try pulling it first
+        for modelo in (config.llm.modelo, config.memoria.modelo_embeddings):
+            if modelo in mensaje:
+                return (
+                    f"Falta el modelo «{modelo}». Descárgalo escribiendo en una terminal:  "
+                    f"ollama pull {modelo}   y después pulsa Reintentar."
+                )
+    return f"Ollama ha respondido con un error: {mensaje}"
 
 
 @dataclass
@@ -175,6 +189,9 @@ class Asistente:
         texto = f"{saludo(datetime.now())}. {self.config.nombre} en línea."
         self._emitir("mensaje", texto=texto)
         self._decir_y_esperar(texto)
+        # Si no hay micrófono, avisamos desde el principio (y no se intenta escuchar)
+        if self.modo is Modo.REPOSO and not hay_microfono(self.config.stt.microfono):
+            self._sin_microfono("no se detecta ningún micrófono al arrancar")
 
     def ejecutar(self) -> None:
         """Bucle principal, en el hilo que lo llama (la terminal lo usa así)."""
@@ -183,6 +200,11 @@ class Asistente:
             while not self._parar.is_set():
                 try:
                     self._paso()
+                except ErrorMicrofono as error:
+                    # Medido: antes, sin micrófono, el reposo reintentaba cada 0,5 s y
+                    # llenaba el chat de errores (6 en 3 segundos). Ahora: UN aviso claro
+                    # y modo teclado, que sigue funcionando.
+                    self._sin_microfono(str(error))
                 except Exception as error:  # un fallo no debe tumbar el asistente
                     log.exception("Error en el bucle del núcleo")
                     self._emitir("error", texto=str(error))
@@ -252,6 +274,15 @@ class Asistente:
             else:
                 self._cambiar_modo(Modo.MANUAL, Modo.MANUAL, "Fin del modo conversación")
 
+    def _sin_microfono(self, detalle: str) -> None:
+        log.warning("Micrófono no disponible: %s", detalle)
+        self._emitir(
+            "error",
+            texto="No puedo usar el micrófono (¿desconectado o lo usa otro programa?). "
+            "Sigo en modo teclado: escribe tus órdenes. Cuando lo arregles, pulsa Escuchar.",
+        )
+        self._cambiar_modo(Modo.MANUAL, Modo.MANUAL)
+
     def _tomar_entrada(self, esperar: bool) -> tuple[str, str] | None:
         if not esperar:
             try:
@@ -318,7 +349,10 @@ class Asistente:
                 )
             case Comando(nombre="reset"):
                 self.c.cerebro.reiniciar()
-                self._emitir("info", texto="Conversación olvidada")
+                # "conversacion_borrada": el HUD también vacía su registro del chat.
+                # (Ojo: la memoria a largo plazo NO se borra; eso es "olvidar todo".)
+                self._emitir("conversacion_borrada")
+                self._emitir("info", texto="Conversación borrada. Empezamos de cero.")
             case Comando(nombre="historial"):
                 n = len(self.c.cerebro.historial)
                 self._emitir("info", texto=f"Recuerdo {n} mensajes de esta conversación")
@@ -337,6 +371,8 @@ class Asistente:
                 # Orden de pantalla ("cierra el chat"): por REGLAS, sin pasar por el
                 # modelo. Al instante y sin errores (ver ordenes.py).
                 self._obedecer_orden_pantalla(orden)
+            case None if (atajo := interpretar_atajo(texto)) and self._herramientas():
+                self._ejecutar_atajo(*atajo)
             case None:
                 self._responder(texto)
 
@@ -379,6 +415,23 @@ class Asistente:
         self._emitir("interfaz", accion=orden)
         self._emitir("mensaje", texto=CONFIRMACIONES[orden])
         self._decir_y_esperar(CONFIRMACIONES[orden])
+
+    def _herramientas(self):
+        """El registro de herramientas del cerebro (None si están desactivadas)."""
+        return getattr(self.c.cerebro, "herramientas", None)
+
+    def _ejecutar_atajo(self, nombre: str, argumentos: dict) -> None:
+        """Ejecuta una herramienta reconocida por reglas (ordenes.py), sin el modelo.
+
+        El resultado de la herramienta ya es una frase clara ("Tarea «X» creada...")
+        y es la verdad de lo que ha pasado: lo decimos tal cual.
+        """
+        self._emitir("respuesta_inicio")
+        self._emitir("herramienta", nombre=nombre, argumentos=argumentos)
+        resultado = self._herramientas().ejecutar(nombre, argumentos)
+        self._emitir("respuesta_trozo", texto=resultado)
+        self._emitir("respuesta_fin")
+        self._decir_y_esperar(resultado)
 
     def _esperar_locutor(self) -> None:
         while self.c.locutor.hablando() and not self._cancelar.is_set():
@@ -523,10 +576,11 @@ class Asistente:
                 memoria.buscar("hola")  # la primera búsqueda carga el modelo de embeddings
         except ConnectionError as error:
             raise ErrorArranque(
-                "No puedo conectar con Ollama. Ábrelo y vuelve a intentarlo."
+                "No puedo conectar con Ollama. Ábrelo (busca «Ollama» en el menú Inicio) "
+                "y pulsa Reintentar."
             ) from error
         except ollama.ResponseError as error:
-            raise ErrorArranque(f"Error de Ollama: {error.error}") from error
+            raise ErrorArranque(_explicar_error_ollama(error.error, cfg)) from error
 
         self._emitir("carga", texto=f"Cargando reconocimiento de voz (whisper-{cfg.stt.modelo})...")
         transcriptor = Transcriptor(cfg.stt, idioma=cfg.idioma)

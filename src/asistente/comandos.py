@@ -35,9 +35,24 @@ def quitar_tildes(texto: str) -> str:
     return "".join(c for c in descompuesto if unicodedata.category(c) != "Mn")
 
 
+# Frases naturales que equivalen a un comando (la frase ENTERA, ya normalizada)
+FRASES = {
+    "borra la conversacion": "reset",
+    "borrar la conversacion": "reset",
+    "limpia la conversacion": "reset",
+    "olvida la conversacion": "reset",
+    "olvida esta conversacion": "reset",
+    "nueva conversacion": "reset",
+    "empecemos de nuevo": "reset",
+    "empieza de cero": "reset",
+}
+
+
 def interpretar_comando(texto: str) -> Comando | None:
     """Devuelve el comando (con su argumento, si lo lleva), o None si no lo es."""
     normalizado = quitar_tildes(texto).lower().strip(_SOBRANTES)
+    if normalizado in FRASES:
+        return Comando(FRASES[normalizado])
     partes = normalizado.split(maxsplit=1)  # "olvidar 3" -> ["olvidar", "3"]
     if not partes:
         return None

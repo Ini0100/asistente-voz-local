@@ -264,6 +264,27 @@ def test_sin_pantalla_las_ordenes_van_al_modelo(crear):
     assert not any(t == "interfaz" for t, _ in eventos)
 
 
+def test_sin_microfono_un_solo_aviso_y_modo_teclado(crear):
+    """Antes: 6 errores en 3 segundos. Ahora: uno, y modo teclado."""
+    from asistente.oido import ErrorMicrofono
+
+    asistente, eventos, c = crear(voz=False)
+
+    def sin_micro(*args, **kwargs):
+        raise ErrorMicrofono("Error querying device 999")
+
+    c.grabadora.esperar_palabra = sin_micro
+    asistente.modo = asistente._modo_base = Modo.REPOSO
+    hilo = threading.Thread(target=asistente.ejecutar)
+    hilo.start()
+    threading.Event().wait(1.5)  # en 1,5 s, el bucle antiguo habría fallado 3 veces
+    asistente.detener()
+    hilo.join(timeout=5)
+
+    assert [t for t, _ in eventos].count("error") == 1
+    assert asistente.modo is Modo.MANUAL
+
+
 def test_ejecutar_en_segundo_plano_y_salir(crear):
     """El ciclo completo con hilos, como lo usa el HUD."""
     asistente, eventos, _ = crear(voz=False)

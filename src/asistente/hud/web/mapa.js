@@ -24,6 +24,12 @@ const FUENTE_RELIEVE = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/
 const LETRA = ["Noto Sans Regular"];
 const C = "#3ee8ff"; // el cian del HUD
 const MS_HASTA_OCULTAR = 60_000; // el mapa se retira solo tras 1 minuto sin usarse
+// RAM: medido en una sesión real, la ventana del HUD pasó de 538 MB a 1460 MB tras
+// visitar 4 lugares en 3D (relieve, edificios y texturas guardados en memoria).
+// Por eso: caché de trozos de mapa más pequeña, y el mapa se DESTRUYE si lleva
+// un rato cerrado (se vuelve a crear al abrirlo; tarda un segundo más, nada más).
+const MS_HASTA_LIBERAR = 30_000;
+const MAX_TROZOS_EN_CACHE = 80;
 
 /** Grosor que crece con el zoom: de `a` (zoom 4) a `b` (zoom 14). */
 const crece = (a, b) => ["interpolate", ["exponential", 1.6], ["zoom"], 4, a, 14, b];
@@ -119,6 +125,7 @@ const mapaHUD = {
   mapa: null,
   marcador: null,
   temporizador: null,
+  temporizadorLiberar: null,
   fijado: false, // si lo abre el usuario con el botón, no se cierra solo
   relieve: true, // relieve 3D (terreno + edificios) activado o en vista plana
 
@@ -135,6 +142,7 @@ const mapaHUD = {
       center: [0, 25],
       zoom: 1.4,
       maxPitch: 75, // permite inclinar mucho la cámara (botón derecho + arrastrar)
+      maxTileCacheSize: MAX_TROZOS_EN_CACHE, // menos trozos guardados = menos RAM
       // Conserva la imagen dibujada: así las capturas de pantalla del mapa salen bien
       // (sin esto, a veces se capturaba vacío o un fotograma antiguo)
       canvasContextAttributes: { preserveDrawingBuffer: true },
@@ -155,7 +163,11 @@ const mapaHUD = {
     this.relieve = activar;
     document.querySelector("#boton-relieve").classList.toggle("activo", activar);
     const mapa = this.mapa;
-    if (!mapa || !mapa.isStyleLoaded()) return; // se aplicará al cargar (ver asegurar)
+    // ¿Existe ya la capa? (si no, se aplicará al cargar: ver asegurar).
+    // Medido en el ensayo de la demo: antes usábamos isStyleLoaded(), que da FALSO
+    // mientras se descargan trozos de mapa (justo después de volar a un sitio), y
+    // "Quita el relieve" se ignoraba en silencio.
+    if (!mapa || !mapa.getLayer("edificios-3d")) return;
     mapa.setTerrain(activar ? { source: "relieve", exaggeration: 1.0 } : null);
     const visibilidad = activar ? "visible" : "none";
     mapa.setLayoutProperty("sombreado", "visibility", visibilidad);
@@ -175,6 +187,7 @@ const mapaHUD = {
   },
 
   abrir() {
+    clearTimeout(this.temporizadorLiberar); // si iba a liberarse, ya no
     document.querySelector(".centro").classList.add("con-mapa");
     marcar("mapa", true);
     const mapa = this.asegurar();
@@ -186,6 +199,16 @@ const mapaHUD = {
     document.querySelector(".centro").classList.remove("con-mapa");
     marcar("mapa", false);
     this.fijado = false;
+    clearTimeout(this.temporizadorLiberar);
+    this.temporizadorLiberar = setTimeout(() => this.liberar(), MS_HASTA_LIBERAR);
+  },
+
+  /** Destruye el mapa y devuelve su memoria (gráficos, trozos descargados...). */
+  liberar() {
+    if (!this.mapa || this.visible()) return;
+    this.mapa.remove(); // remove(): MapLibre suelta todo lo que tenía reservado
+    this.mapa = null;
+    this.marcador = null; // el marcador pertenecía a ese mapa: se creará otro
   },
 
   /** El botón "Mapa" del dock. */
@@ -236,7 +259,7 @@ const mapaHUD = {
    */
   centrarMarcador(destino, intento) {
     const mapa = this.mapa;
-    if (intento > 12) return; // nunca insistir para siempre
+    if (!mapa || intento > 12) return; // nunca insistir para siempre (ni si ya se liberó)
     // Primero, esperar a que haya llegado el relieve del destino (si no, la posición cambiaría)
     if (this.relieve && mapa.queryTerrainElevation(destino) == null) {
       setTimeout(() => this.centrarMarcador(destino, intento + 1), 300);

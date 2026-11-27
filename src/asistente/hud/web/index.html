@@ -86,7 +86,10 @@
     <!-- ============================== Columna derecha: conversación -->
     <aside class="columna derecha">
       <section class="panel crece conversacion">
-        <h2>Registro de conversación</h2>
+        <div class="panel-titulo">
+          <h2>Registro de conversación</h2>
+          <button class="accion mini" id="borrar-conversacion" title="Olvidar la conversación actual (no borra la memoria)">Borrar</button>
+        </div>
         <div class="mensajes" id="mensajes"></div>
         <form class="entrada" id="formulario" autocomplete="off">
           <input id="texto" type="text" placeholder="Escribe una orden y pulsa Enter...">
@@ -148,6 +151,17 @@
       <div class="ventana-botones">
         <button class="accion peligro" id="borrar-todo">Borrar todo</button>
         <button class="accion" id="cerrar-memoria">Cerrar</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============================== Error al arrancar (Ollama cerrado, falta un modelo...) -->
+  <div class="capa oculto" id="capa-error">
+    <section class="panel ventana ventana-error">
+      <h2>No se ha podido iniciar</h2>
+      <p id="error-texto"></p>
+      <div class="ventana-botones">
+        <button class="accion" id="reintentar">Reintentar</button>
       </div>
     </section>
   </div>
