@@ -10,6 +10,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>HUD</title>
+  <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
   <link rel="stylesheet" href="hud.css">
 </head>
 <body>
@@ -68,6 +69,14 @@
 
     <!-- ============================== Centro: el núcleo -->
     <main class="centro">
+      <!-- El mapa ocupa el centro cuando se muestra un lugar; el núcleo se hace pequeño -->
+      <div class="marco-mapa">
+        <div id="mapa"></div>
+        <div class="mapa-ficha">
+          <span class="mapa-lugar" id="mapa-lugar">MAPA GLOBAL</span>
+          <span class="mapa-detalle" id="mapa-detalle">Datos: OpenStreetMap · OpenFreeMap</span>
+        </div>
+      </div>
       <canvas id="nucleo"></canvas>
       <div class="estado-grande" id="estado">INICIANDO SISTEMAS</div>
       <div class="estado-pista" id="pista">Cargando modelos...</div>
@@ -103,6 +112,10 @@
         <svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>
         <span>Voz</span>
       </button>
+      <button class="boton" data-accion="mapa" title="Mostrar u ocultar el mapa">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>
+        <span>Mapa</span>
+      </button>
       <button class="boton" data-accion="memoria" title="Ver la memoria">
         <svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>
         <span>Memoria</span>
@@ -130,6 +143,8 @@
     </section>
   </div>
 
+  <script src="vendor/maplibre/maplibre-gl.js"></script>
+  <script src="mapa.js"></script>
   <script src="hud.js"></script>
 </body>
 </html>

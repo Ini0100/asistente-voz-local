@@ -181,6 +181,63 @@ body::after {
 }
 .estado-pista { margin-top: 6px; font-size: 12px; letter-spacing: 0.2em; color: var(--texto-tenue); min-height: 16px; }
 
+/* ------------------------------------------------------------------ Mapa */
+.marco-mapa {
+  position: absolute;
+  inset: 0 0 64px 0;
+  opacity: 0;
+  pointer-events: none; /* oculto: que no capture los clics */
+  transform: scale(0.96);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+  border: 1px solid var(--cian-medio);
+  clip-path: polygon(24px 0, 100% 0, 100% calc(100% - 24px), calc(100% - 24px) 100%, 0 100%, 0 24px);
+  box-shadow: inset 0 0 40px rgba(62, 232, 255, 0.15);
+}
+#mapa { position: absolute; inset: 0; background: #020b14; }
+.centro.con-mapa .marco-mapa { opacity: 1; pointer-events: auto; transform: none; }
+/* Con el mapa, el texto de estado baja a su franja (debajo del mapa) en vez de quedar en medio */
+.centro.con-mapa { justify-content: flex-end; }
+
+/* Con el mapa abierto, el núcleo se encoge a la esquina inferior izquierda */
+#nucleo { transition: all 0.35s ease; }
+.centro.con-mapa #nucleo {
+  position: absolute;
+  left: 12px; bottom: 76px;
+  width: 130px; height: 130px; flex: none;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.mapa-ficha {
+  position: absolute;
+  top: 16px; left: 28px;
+  z-index: 2;
+  display: flex; flex-direction: column;
+  padding: 8px 14px;
+  background: rgba(2, 11, 20, 0.8);
+  border-left: 2px solid var(--cian);
+  pointer-events: none;
+}
+.mapa-lugar { font-size: 18px; letter-spacing: 0.3em; color: var(--cian); text-shadow: 0 0 12px var(--cian-medio); }
+.mapa-detalle { font-family: var(--mono); font-size: 11px; color: var(--texto-tenue); margin-top: 2px; }
+
+/* El marcador: un punto con dos ondas que se expanden (como un radar) */
+.marcador { width: 18px; height: 18px; border-radius: 50%; background: var(--cian); box-shadow: 0 0 16px var(--cian); }
+.marcador::before, .marcador::after {
+  content: "";
+  position: absolute; inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--cian);
+  animation: onda 2s ease-out infinite;
+}
+.marcador::after { animation-delay: 1s; }
+@keyframes onda { to { transform: scale(4.5); opacity: 0; } }
+
+/* Los controles de MapLibre (atribución), al estilo del HUD */
+.maplibregl-ctrl-attrib { background: rgba(2, 11, 20, 0.75) !important; color: var(--texto-tenue); font-size: 10px; }
+.maplibregl-ctrl-attrib a { color: var(--cian-medio); }
+.maplibregl-ctrl-attrib-button { filter: invert(1) hue-rotate(180deg); }
+
 /* ------------------------------------------------------------------ Conversación */
 .conversacion .mensajes { flex: 1; overflow-y: auto; padding-right: 6px; display: flex; flex-direction: column; gap: 10px; }
 .msg { font-size: 14px; line-height: 1.45; user-select: text; animation: aparecer 0.25s ease-out; }

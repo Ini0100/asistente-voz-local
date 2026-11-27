@@ -15,11 +15,22 @@ holográfica de diseño propio, palabra de activación, herramientas y memoria a
 - **Recuerda**: memoria a largo plazo con búsqueda por significado (embeddings + RAG).
 - **Interfaz HUD**: ventana de escritorio con el núcleo animado según su estado, datos del
   sistema, clima, temporizadores y registro de la conversación.
+- **Mapa holográfico**: "Enséñame dónde está Tokio" y el HUD vuela hasta allí sobre un mapa
+  del mundo con estilo propio (globo 3D al alejarse).
 
 ## Stack
 
 Python 3.11 · Ollama (gemma4) · faster-whisper · Silero VAD · Piper TTS · openWakeWord ·
-SQLite + embeddinggemma · pywebview (HTML/CSS/JS)
+SQLite + embeddinggemma · pywebview (HTML/CSS/JS) · MapLibre GL JS + OpenFreeMap
+
+## Créditos y licencias de terceros
+
+- Datos del mapa © [colaboradores de OpenStreetMap](https://www.openstreetmap.org/copyright)
+  (ODbL), servidos por [OpenFreeMap](https://openfreemap.org) (gratuito, sin registro).
+- [MapLibre GL JS](https://maplibre.org) 5.24.1, licencia BSD-3-Clause
+  (`src/asistente/hud/web/vendor/maplibre/LICENSE.txt`).
+- Búsqueda de lugares: [Nominatim](https://nominatim.org) (OpenStreetMap) y
+  [Open-Meteo](https://open-meteo.com), ambos gratuitos y sin clave.
 
 ## Instalación
 

@@ -60,6 +60,7 @@ const hud = {
       case "info": this.mensaje("sistema", d.texto); break;
       case "error": this.mensaje("error", d.texto, "ERROR"); this.destello("rojo"); break;
       case "memoria": mostrarMemoria(d.recuerdos); break;
+      case "mapa": mapaHUD.mostrar(d); break;
       case "salir": this.ponerEstado("apagado", this.modo, this.voz); break;
     }
   },
@@ -147,7 +148,11 @@ function ajustarLienzo() {
   lienzo.height = height * ratio;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 }
-window.addEventListener("resize", ajustarLienzo);
+// ResizeObserver avisa CADA VEZ que cambia el tamaño del canvas (al redimensionar
+// la ventana, o cuando se encoge al abrir el mapa). Antes lo ajustábamos con un
+// setTimeout "a ojo" y, si la animación CSS no había terminado, el núcleo salía
+// deformado y duplicado.
+new ResizeObserver(ajustarLienzo).observe(lienzo);
 
 /** Parámetros visuales de cada estado: velocidad de giro, brillo y color. */
 function estilo(estado) {
@@ -377,6 +382,7 @@ const ACCIONES = {
   conversacion: () => api()?.conversacion(),
   voz: () => api()?.alternar_voz(),
   memoria: () => api()?.pedir_memoria(),
+  mapa: () => mapaHUD.alternar(), // el mapa es solo de la interfaz: no hace falta Python
   interrumpir: () => api()?.interrumpir(),
   apagar: () => api()?.salir(),
 };
@@ -455,6 +461,13 @@ function crearDemo() {
       await escuchar("¿Qué tiempo hará mañana?");
       await hablar("Mañana se espera un día despejado, entre dos y doce grados, sin lluvia.",
         ["herramienta", { nombre: "obtener_tiempo" }]);
+      await escuchar("Enséñame dónde está Tokio");
+      ev("respuesta_inicio");
+      ev("herramienta", { nombre: "mostrar_en_mapa" });
+      ev("mapa", { lugar: "Tokio", detalle: "Japón", lat: 35.68, lon: 139.76, zoom: 10.5 });
+      ev("respuesta_fin");
+      await hablar("Aquí tiene Tokio, señor: la capital de Japón, en la isla de Honshu.");
+      await espera(9000);
       await escuchar("¿Le puedo echar almendras a la ensalada?");
       await hablar("Le recomiendo que no, señor: me consta que es alérgico a los frutos secos.",
         ["recuerdos", { recuerdos: ["alergia"] }]);

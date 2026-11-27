@@ -50,6 +50,10 @@ CASOS: list[tuple[str, str | None]] = [
     ("¿Cuál es el avión más rápido de la historia?", "buscar_wikipedia"),
     ("¿En qué año se construyó la Torre Eiffel?", "buscar_wikipedia"),
     ("¿Quién fue Nikola Tesla?", "buscar_wikipedia"),
+    # --- Mapa
+    ("Enséñame dónde está Tokio", "mostrar_en_mapa"),
+    ("Muéstrame Francia en el mapa", "mostrar_en_mapa"),
+    ("¿Dónde está la Torre Eiffel?", "mostrar_en_mapa"),
     # --- Memoria
     ("Recuerda que mi color favorito es el azul", "recordar_dato"),
     ("Apunta que mi perro se llama Toby", "recordar_dato"),

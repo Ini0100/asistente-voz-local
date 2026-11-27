@@ -9,7 +9,13 @@ Para añadir una herramienta nueva:
 # Importar cada módulo ejecuta sus decoradores, que apuntan las herramientas en
 # REGISTRO. Por eso estos imports "no se usan" pero son necesarios (noqa: F401).
 from asistente.config import HerramientasConfig
-from asistente.herramientas import sistema, temporizadores, tiempo, wikipedia  # noqa: F401
+from asistente.herramientas import (  # noqa: F401
+    mapa,
+    sistema,
+    temporizadores,
+    tiempo,
+    wikipedia,
+)
 from asistente.herramientas.registro import REGISTRO, Parametro, RegistroHerramientas
 from asistente.herramientas.temporizadores import GESTOR as TEMPORIZADORES
 

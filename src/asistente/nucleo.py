@@ -28,6 +28,7 @@ Eventos que emite (tipo -> datos):
     info              {texto}                     mensaje del sistema ("Voz activada")
     error             {texto}                     algo ha fallado
     memoria           {recuerdos: [{id, texto, fecha}]}
+    mapa              {lugar, detalle, lat, lon, zoom}   mostrar un lugar en el mapa
     salir             {}                          el asistente se ha apagado
 """
 
@@ -138,9 +139,12 @@ class Asistente:
         """Carga todos los modelos (tarda unos segundos). Lanza ErrorArranque si falla."""
         if self.c is None:
             self.c = self._crear_componentes()
-        from asistente.herramientas import TEMPORIZADORES
+        from asistente.herramientas import TEMPORIZADORES, mapa
 
         TEMPORIZADORES.al_sonar = self._al_sonar_temporizador
+        # La herramienta del mapa no sabe que existe un HUD: solo avisa al núcleo,
+        # y el núcleo lo convierte en un evento para la interfaz que haya
+        mapa.al_mostrar = lambda sitio: self._emitir("mapa", **sitio)
         self.modo = self._modo_base = Modo.REPOSO if self.config.wake_word.activada else Modo.MANUAL
         texto = f"{saludo(datetime.now())}. {self.config.nombre} en línea."
         self._emitir("mensaje", texto=texto)

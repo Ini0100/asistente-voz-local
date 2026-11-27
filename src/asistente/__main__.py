@@ -103,6 +103,8 @@ class Terminal:
                 print(f"\n[Error] {datos['texto']}")
             case "memoria":
                 self._mostrar_memoria(datos["recuerdos"])
+            case "mapa":  # la terminal no tiene mapa: mostramos las coordenadas
+                print(f"[🗺  {datos['lugar']} · {datos['lat']:.2f}, {datos['lon']:.2f}] ", end="")
             # "nivel", "salir" y el "usuario" escrito no se dibujan en la terminal
 
     def _mostrar_estado(self, estado: str) -> None:
