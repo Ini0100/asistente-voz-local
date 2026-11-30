@@ -3,7 +3,7 @@
 # las dependencias y la configuración de herramientas (pytest, ruff...).
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -11,6 +11,8 @@ name = "asistente"
 version = "1.0.0"
 description = "Asistente virtual por voz 100% local (Ollama + Whisper + Piper)"
 readme = "README.md"
+license = "MIT"  # el texto completo está en LICENSE
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 # Dependencias que necesita el asistente para funcionar.
 # Se irán añadiendo fase a fase (ollama, faster-whisper, piper...).

@@ -1,114 +1,180 @@
-# Asistente virtual por voz local
+# Local Voice Assistant
 
-Asistente de voz inspirado en los asistentes de ciencia ficción, que funciona **100 % en local**:
-sin APIs de pago y sin enviar tu voz ni tus datos a ningún servidor. Tiene una interfaz HUD
-holográfica de diseño propio, palabra de activación, herramientas y memoria a largo plazo.
+> 🇪🇸 [Versión en español](README.es.md)
 
-> **Versión 1.0.0** · [Registro de cambios](CHANGELOG.md) · [Guía para demostraciones](docs/DEMO.md)
-> · [Roadmap y decisiones](docs/ROADMAP.md)
+A sci-fi inspired voice assistant that runs **100% on your own computer**: no paid APIs, no
+cloud, no accounts. Your voice and your data never leave your machine. It has a holographic
+HUD of its own design, a wake word, tools, a 3D map, an agenda and long-term memory.
 
-## Qué hace
+The assistant speaks and understands **Spanish** (the code and comments are in Spanish too:
+this is a learning project and they explain every step).
 
-- **Habla y escucha**: se activa con su nombre, detecta cuándo terminas de hablar y responde
-  con voz mientras todavía está pensando el resto de la respuesta.
-- **Usa herramientas**: el tiempo, Wikipedia, abrir aplicaciones (lista blanca), volumen,
-  temporizadores y recordatorios.
-- **Recuerda**: memoria a largo plazo con búsqueda por significado (embeddings + RAG).
-- **Interfaz HUD**: ventana de escritorio con el núcleo animado según su estado, datos del
-  sistema, clima, temporizadores y registro de la conversación.
-- **Agenda**: calendario de eventos y tablero de tareas por sprints (estilo Trello, con
-  arrastrar y soltar). Por voz: "apunta el dentista el viernes a las cinco", "crea una tarea
-  para…", "marca la tarea X como hecha". Todo en local (`data/agenda.db`).
-- **Pantalla por voz**: "cierra el chat", "quita el relieve", "abre el tablero"…
-- **Mapa holográfico**: "Enséñame dónde está Tokio" y el HUD vuela hasta allí sobre un mapa
-  del mundo con estilo propio: globo 3D al alejarse, relieve del terreno y edificios en 3D.
+> **Version 1.0.0** · [Changelog](CHANGELOG.md) · [Demo guide](docs/DEMO.md) ·
+> [Roadmap and measured decisions](docs/ROADMAP.md) (Spanish)
+
+![HUD: animated core, system panels, weather, timers and chat](docs/img/hud.png)
+
+| Holographic 3D map | Sprint task board |
+|---|---|
+| ![3D map with terrain](docs/img/mapa.png) | ![Task board with sprints](docs/img/tablero.png) |
+
+## Features
+
+- **Voice from start to finish**: say *"Hey Jarvis"*, talk, and it detects when you stop
+  speaking (VAD). It starts answering out loud while the model is still writing the rest.
+- **Tools**: weather, Wikipedia, opening apps (allow-list only), system volume, timers and
+  reminders.
+- **Long-term memory**: "remember that my favourite colour is blue". Retrieval by meaning
+  (embeddings + RAG) in a local SQLite database.
+- **Holographic map**: "show me where Tokyo is" and the HUD flies there. Globe view, 3D
+  terrain and 3D buildings, which can be toggled by voice or with a button.
+- **Agenda**: calendar and a Trello-style task board with sprints (drag & drop). By voice:
+  "the dentist on Friday at five", "create a task to…", "mark task X as done".
+- **Screen control by voice**: "close the chat", "remove the terrain", "open the board"…
+- **Robust for live demos**: clear startup errors with a *Retry* button, a single warning
+  when there is no microphone, single instance, and a button to clear the conversation.
+
+## How it works
+
+```
+             ┌──────────────┐   commands (queue)  ┌───────────────────────────────┐
+ Terminal ──>│              │ ──────────────────> │ Core (nucleo.py)              │
+             │  Interfaces  │                     │  modes · commands · events    │
+ HUD ───────>│              │ <────────────────── │                               │
+             └──────────────┘       events        └──┬──────┬──────┬──────┬───────┘
+                                                     │      │      │      │
+                         ears (Whisper + VAD) ───────┘      │      │      └── voice (Piper, speaker thread)
+                         wake word ─────────────────────────┘      │
+                              brain (Ollama): tool router + writer with personality
+                                                    └── memory (SQLite + embeddings)
+```
+
+- The **core knows nothing about screens**: it receives commands through a queue and emits
+  events. The terminal and the HUD are two clients of the same core.
+- **The LLM is split in two roles**: a *router* with a minimal prompt decides which tool to
+  use, and a *writer* with the personality answers. A small model chooses tools much more
+  reliably this way.
+- **Rules where the model is not reliable**: predictable commands ("close the chat", "create
+  a task to…") and spoken dates and times are handled by deterministic code. The model
+  handles everything else.
+- **Decisions are measured, not guessed**: there are benchmarks with the real model for tool
+  selection and memory retrieval (`evaluacion/`). The results are in the
+  [roadmap](docs/ROADMAP.md).
 
 ## Stack
 
-Python 3.11 · Ollama (gemma4) · faster-whisper · Silero VAD · Piper TTS · openWakeWord ·
-SQLite + embeddinggemma · pywebview (HTML/CSS/JS) · MapLibre GL JS + OpenFreeMap
+| Role | Tool |
+|---|---|
+| LLM | [Ollama](https://ollama.com) + `gemma4:e2b` (runs on a 4 GB laptop GPU) |
+| Speech to text | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (`small`, int8, CPU) |
+| End of speech | [Silero VAD](https://github.com/snakers4/silero-vad) |
+| Wake word | [openWakeWord](https://github.com/dscripka/openWakeWord) (`hey_jarvis`) |
+| Text to speech | [Piper](https://github.com/OHF-Voice/piper1-gpl) (`es_ES-davefx-medium`) |
+| Memory | SQLite + `embeddinggemma` embeddings |
+| Interface | [pywebview](https://pywebview.flowrl.com) (HTML/CSS/JS) + [MapLibre GL JS](https://maplibre.org) |
+| Quality | pytest (300+ tests), ruff |
 
-## Créditos y licencias de terceros
+## Requirements
 
-- Datos del mapa © [colaboradores de OpenStreetMap](https://www.openstreetmap.org/copyright)
-  (ODbL), servidos por [OpenFreeMap](https://openfreemap.org) (gratuito, sin registro).
-- [MapLibre GL JS](https://maplibre.org) 5.24.1, licencia BSD-3-Clause
-  (`src/asistente/hud/web/vendor/maplibre/LICENSE.txt`).
-- Relieve del terreno: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen),
-  conjunto de datos públicos de AWS Open Data (gratuito, sin cuenta).
-- Búsqueda de lugares: [Nominatim](https://nominatim.org) (OpenStreetMap) y
-  [Open-Meteo](https://open-meteo.com), ambos gratuitos y sin clave.
+- **Windows 10/11** (volume control and the desktop shortcut use Windows APIs).
+- **Python 3.11**.
+- **[Ollama](https://ollama.com)**, free.
+- A microphone and speakers. Without a microphone it works in keyboard mode.
+- Recommended: 16 GB of RAM and an NVIDIA GPU with 4 GB or more. It also runs on CPU only,
+  but more slowly.
 
-## Instalación
+## Installation
 
-```bash
-# 1. Crear y activar el entorno virtual (Windows / PowerShell)
+```powershell
+# 1. Download the models used by Ollama
+ollama pull gemma4:e2b
+ollama pull embeddinggemma
+
+# 2. Clone the repository and create a virtual environment
+git clone https://github.com/Ini0100/asistente-voz-local.git
+cd asistente-voz-local
 py -3.11 -m venv .venv
 .venv\Scripts\Activate.ps1
 
-# 2. Instalar el proyecto con las herramientas de desarrollo
+# 3. Install the project (with the development tools)
 pip install -e ".[dev]"
 
-# 3. (Opcional) Crear el icono y los accesos directos del escritorio y el menú Inicio
+# 4. (Optional) Create the icon and the desktop / Start menu shortcuts
 python scripts/instalar_acceso_directo.py
 ```
 
-Requiere [Ollama](https://ollama.com) con los modelos `gemma4:e2b` y `embeddinggemma`.
+The first time it starts, it downloads the voice, Whisper and wake word models by itself
+(about 530 MB, into `models/`).
 
-## Uso
+## Usage
 
-- **Aplicación (HUD)**: doble clic en el acceso directo, o búscalo por su nombre en el menú
-  Inicio. También con el comando `asistente-hud`.
+- **App (HUD)**: double-click the desktop shortcut, or run `asistente-hud`.
 - **Terminal**: `asistente`.
+- Say **"Hey Jarvis"** (it was trained on English voices, so pronounce it in English) or type
+  in the chat.
 
-Los registros (avisos y errores) se guardan en `data/asistente.log`.
+Settings (city for the weather, allowed apps, voice, models…) are in
+[`config/settings.toml`](config/settings.toml). Logs are saved to `data/asistente.log`.
 
-## Arquitectura
+## Development
 
-```
-             ┌──────────────┐   órdenes (cola)    ┌───────────────────────────────┐
- Terminal ──>│              │ ──────────────────> │ Núcleo (nucleo.py)            │
-             │  Interfaces  │                     │  modos · comandos · eventos   │
- HUD ───────>│              │ <────────────────── │                               │
-             └──────────────┘      eventos        └──┬──────┬──────┬──────┬───────┘
-                                                     │      │      │      │
-                       oído (Whisper + VAD) ─────────┘      │      │      └── voz (Piper, hilo Locutor)
-                       palabra de activación ───────────────┘      │
-                                cerebro (Ollama): enrutador de herramientas + redactor
-                                                    └── memoria (SQLite + embeddings)
+```powershell
+pytest                                   # automated tests (no microphone, speakers or Ollama needed)
+ruff check . ; ruff format .             # linting and formatting
+python evaluacion/banco_herramientas.py  # does the model choose the right tools?
+python evaluacion/banco_memoria.py       # does memory find the right facts?
 ```
 
-El núcleo no sabe nada de pantallas: recibe órdenes por una cola y emite eventos. La
-terminal y el HUD son dos clientes del mismo núcleo.
+To see the HUD in a browser without Python (demo mode with fake data):
+`python -m http.server 8765 --directory src/asistente/hud/web`, then open
+http://localhost:8765.
 
-## Desarrollo
-
-```bash
-pytest                                   # tests automáticos
-ruff check . ; ruff format .             # estilo y formato
-python evaluacion/banco_herramientas.py  # ¿elige bien las herramientas el modelo?
-python evaluacion/banco_memoria.py       # ¿encuentra la memoria los recuerdos correctos?
-```
-
-Para ver el HUD en un navegador sin Python (modo demostración):
-`python -m http.server 8765 --directory src/asistente/hud/web` y abre http://localhost:8765.
-
-## Estructura
+## Project structure
 
 ```
-├── config/                # settings.toml (configuración) y personalidad.txt (prompt)
-├── docs/ROADMAP.md        # fases del proyecto y decisiones medidas
-├── ejemplos/              # ejemplos didácticos aislados (hilos, tool calling, embeddings)
-├── evaluacion/            # bancos de pruebas con el modelo real
-├── scripts/               # utilidades (icono y accesos directos)
+├── config/                # settings.toml (configuration) and personalidad.txt (prompt)
+├── docs/                  # roadmap with measured decisions and demo guide
+├── ejemplos/              # small standalone learning examples (threads, tool calling, embeddings)
+├── evaluacion/            # benchmarks with the real model
+├── scripts/               # utilities (icon and shortcuts)
 ├── src/asistente/
-│   ├── nucleo.py          # la lógica del asistente (modos, comandos, eventos)
-│   ├── __main__.py        # interfaz de terminal
-│   ├── hud/               # interfaz gráfica: app.py (Python) + web/ (HTML, CSS, JS)
-│   ├── cerebro.py         # LLM: enrutador de herramientas + redactor con personalidad
-│   ├── oido.py · vad.py · activacion.py    # micrófono, fin de frase, "Hey Jarvis"
-│   ├── voz.py · locutor.py                 # síntesis de voz y hilo que habla
-│   ├── memoria.py         # memoria a largo plazo (SQLite + embeddings)
-│   └── herramientas/      # tiempo, Wikipedia, sistema, temporizadores, recuerdos
-└── tests/                 # tests automáticos (sin micrófono, altavoces ni Ollama)
+│   ├── nucleo.py          # assistant logic (modes, commands, events)
+│   ├── __main__.py        # terminal interface
+│   ├── hud/               # graphical interface: app.py (Python) + web/ (HTML, CSS, JS)
+│   ├── cerebro.py         # LLM: tool router + writer with personality
+│   ├── ordenes.py         # rule-based commands (screen, tasks)
+│   ├── fechas.py          # spoken dates and times, parsed by code
+│   ├── oido.py · vad.py · activacion.py    # microphone, end of speech, wake word
+│   ├── voz.py · locutor.py                 # speech synthesis and the speaking thread
+│   ├── memoria.py · agenda.py              # local SQLite databases
+│   └── herramientas/      # weather, Wikipedia, map, system, timers, memory, agenda, screen
+└── tests/                 # automated tests
 ```
+
+## License
+
+The code in this repository is released under the [MIT License](LICENSE).
+
+Third-party models and data have their own licenses. They are **downloaded, not included**
+in this repository:
+
+- **Wake word model** `hey_jarvis` (openWakeWord): the openWakeWord code is Apache 2.0, but
+  its pre-trained models are
+  [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (**non-commercial
+  use only**).
+- **Voice** `es_ES-davefx-medium` (Piper): MIT, trained on a CC0 dataset.
+- **Piper** (`piper-tts`, installed by pip) is GPL-3.0. MIT is compatible with it, but if
+  you distribute a build that bundles Piper, that combined program falls under the GPL.
+- **Gemma** models: subject to the [Gemma Terms of Use](https://ai.google.dev/gemma/terms).
+- **Whisper** and **Silero VAD**: MIT.
+- [MapLibre GL JS](https://maplibre.org) 5.24.1 is included in the repository under the
+  BSD-3-Clause license (`src/asistente/hud/web/vendor/maplibre/LICENSE.txt`).
+- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL),
+  served by [OpenFreeMap](https://openfreemap.org).
+- Terrain: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen) on AWS
+  Open Data.
+- Place search and weather: [Nominatim](https://nominatim.org) and
+  [Open-Meteo](https://open-meteo.com).
+
+"Jarvis" is only the name of the pre-trained wake word model. This is an independent
+learning project, not affiliated with any company or franchise.

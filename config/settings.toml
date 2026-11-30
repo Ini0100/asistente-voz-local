@@ -21,7 +21,7 @@ mantener_cargado = "30m"   # tiempo que Ollama deja el modelo en memoria sin uso
 
 [herramientas]
 activadas = true           # false = el asistente solo conversa, sin usar herramientas
-ciudad = "Zaragoza"        # tu ciudad: se usa cuando preguntas "¿qué tiempo hace?" sin decir dónde
+ciudad = ""                # tu ciudad: se usa cuando preguntas "¿qué tiempo hace?" sin decir dónde
 
 [herramientas.aplicaciones]
 # LISTA BLANCA: lo ÚNICO que el asistente puede abrir. nombre = "programa o web".
@@ -41,7 +41,6 @@ youtube = "https://www.youtube.com"
 github = "https://github.com"
 # Nombre con espacios -> entre comillas. Ruta con \ -> comillas SIMPLES ('literal':
 # las barras no se interpretan). Un acceso directo .lnk sirve igual que un .exe.
-"league of legends" = 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Riot Games\League of Legends.lnk'
 
 [memoria]
 # Memoria a largo plazo: recuerdos guardados en tu disco (data/ no se sube a GitHub)
